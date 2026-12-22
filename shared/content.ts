@@ -256,6 +256,23 @@ export function findSubject(content: SiteContent, code: string, careerIds?: stri
   return undefined;
 }
 
+// Una asignatura tiene las mismas fechas en todas las carreras. Si una carrera tiene el código en su
+// semestre en curso pero ninguna entrega propia de ese código en el lapso, usa las de las otras carreras.
+// Así, al agregar una carrera, sus asignaturas conocidas ya salen con fechas. `sharedWith` dice a cuáles se pasó.
+export function shareDates(content: SiteContent): (Evaluation & { sharedWith?: string[] })[] {
+  const holders = new Map<string, string[]>();
+  for (const c of content.careers)
+    for (const s of activeSubjects(c))
+      if (s.code && !holders.get(s.code)?.includes(c.id)) holders.set(s.code, [...(holders.get(s.code) ?? []), c.id]);
+  const own = new Set<string>();
+  const lapsoById = new Map(content.evaluations.map(e => [e.id, lapsoOf(content, e.date)]));
+  for (const e of content.evaluations) for (const id of e.careers) own.add(`${e.code}|${lapsoById.get(e.id)}|${id}`);
+  return content.evaluations.map(e => {
+    const extra = (holders.get(e.code) ?? []).filter(id => !e.careers.includes(id) && !own.has(`${e.code}|${lapsoById.get(e.id)}|${id}`));
+    return extra.length ? { ...e, careers: [...e.careers, ...extra], sharedWith: extra } : e;
+  });
+}
+
 export const findPerson = (list: Person[], id: string | undefined) => (id ? list.find(p => p.id === id) : undefined);
 
 // Quién da una asignatura. Si no hubo asesor del Centro Local se puede poner a alguien de nivel central.

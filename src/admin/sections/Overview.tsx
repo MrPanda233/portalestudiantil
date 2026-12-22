@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CircleCheck, CircleAlert } from 'lucide-react';
 import type { AdminStats } from '../../../shared/admin';
-import { activeSubjects, autoLapsoId, withAutoLapso } from '../../../shared/content';
+import { activeSubjects, autoLapsoId, shareDates, withAutoLapso } from '../../../shared/content';
 import { api, relative } from '../api';
 import type { SectionId } from '../AdminApp';
 import { Greeting } from '../Greeting';
@@ -40,6 +40,7 @@ export default function Overview({
       ))}
     </>
   );
+  const sharedEvals = shareDates(draft);
   const noPlanGroups = perCareer(c =>
     activeSubjects(c)
       .filter(s => !s.plan)
@@ -47,7 +48,7 @@ export default function Overview({
   );
   const noDatesGroups = perCareer(c =>
     activeSubjects(c)
-      .filter(s => !draft.evaluations.some(e => e.code === s.code && e.careers.includes(c.id)))
+      .filter(s => !sharedEvals.some(e => e.code === s.code && e.careers.includes(c.id)))
       .map(s => `${s.code} ${s.name}`),
   );
   const noPlan = { length: countOf(noPlanGroups) };

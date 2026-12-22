@@ -6,6 +6,7 @@ import {
   BellRing,
   BookOpen,
   CalendarDays,
+  CalendarX2,
   ChevronDown,
   ExternalLink,
   FileText,
@@ -81,6 +82,54 @@ function DateCell({ ev }: { ev: Evaluation }) {
         <Send className="h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" /> Entrega:{' '}
         <strong className="text-ink">{formatDate(dueDate(ev))}</strong>
       </p>
+    </div>
+  );
+}
+
+// Asignaturas sin fechas todavía. Una o dos salen en una línea; más de dos, en un solo aviso que se abre.
+function MissingNotice({ items }: { items: { career: string; code: string; name: string }[] }) {
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  const box = 'mb-4 rounded-xl bg-blue-50 text-sm text-blue-950 ring-1 ring-inset ring-blue-200';
+  if (items.length <= 2)
+    return (
+      <>
+        {items.map(item => (
+          <p key={`${item.career}-${item.code}`} className={`${box} px-4 py-3`}>
+            Las fechas de {item.code} {item.name} ({item.career}) aún no están en este cronograma. Consúltalas con tu asesor.
+          </p>
+        ))}
+      </>
+    );
+  const groups = new Map<string, typeof items>();
+  for (const item of items) groups.set(item.career, [...(groups.get(item.career) ?? []), item]);
+  return (
+    <div className={box}>
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        className="flex min-h-11 w-full items-center gap-2 px-4 py-2.5 text-left"
+      >
+        <CalendarX2 className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <strong>{items.length} asignaturas</strong> todavía sin fechas en este cronograma. Consúltalas con tu asesor.
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-brand-700">
+          {open ? 'Ocultar' : 'Ver cuáles'}
+          <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </span>
+      </button>
+      {open && (
+        <dl className="space-y-2 border-t border-blue-200 px-4 py-3">
+          {[...groups].map(([career, list]) => (
+            <div key={career}>
+              <dt className="text-xs font-bold text-blue-900">Carrera {career}</dt>
+              <dd className="mt-0.5 text-sm leading-relaxed">{list.map(i => `${i.code} ${i.name}`).join(' · ')}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -300,14 +349,7 @@ export function ScheduleList({
         </p>
       )}
 
-      {missing.map(item => (
-        <p
-          key={`${item.career}-${item.code}`}
-          className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-950 ring-1 ring-inset ring-blue-200"
-        >
-          Las fechas de {item.code} {item.name} ({item.career}) aún no están en este cronograma. Consúltalas con tu asesor.
-        </p>
-      ))}
+      <MissingNotice items={missing} />
 
       {/* ENTREGAS PASADAS */}
       {past.length > 0 && (other || content.site.showPast !== false) && (

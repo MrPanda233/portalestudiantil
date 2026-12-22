@@ -8,6 +8,7 @@ import {
   isoWeek,
   lapsoList,
   lapsoOf,
+  shareDates,
   type EvalKind,
   type Evaluation,
   type SiteContent,
@@ -41,6 +42,7 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
       if (target) recipe(target);
     });
   const known = options.has(evaluation.code);
+  const shared = useMemo(() => shareDates(draft).find(e => e.id === evaluation.id)?.sharedWith ?? [], [draft, evaluation.id]);
   const tspDue = evaluation.kind === 'TSP' && evaluation.date ? addDays(evaluation.date, Math.ceil(draft.lapso.tspHours / 24)) : null;
 
   return (
@@ -110,6 +112,12 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
       />
       <fieldset className="sm:col-span-4">
         <legend className="mb-1 text-sm font-bold text-slate-800">Carreras</legend>
+        {shared.length > 0 && (
+          <p className="mb-1 text-xs leading-relaxed text-slate-600">
+            También sale en {shared.join(', ')}: tienen la {evaluation.code} en su semestre y no tienen fechas propias. Si una carrera
+            necesita otra fecha, cárgale una entrega aparte.
+          </p>
+        )}
         <div className="flex flex-wrap gap-x-5">
           {draft.careers.map(c => (
             <Check
@@ -299,11 +307,14 @@ export default function Schedule() {
   const tspDays = Math.ceil(draft.lapso.tspHours / 24);
   const due = (e: Evaluation) => (e.kind === 'TSP' ? addDays(e.date, tspDays) : e.date);
 
+  // Carreras que toman estas fechas sin tenerlas marcadas (tienen la misma asignatura y no tienen fechas propias).
+  const sharedWith = new Map(shareDates(draft).map(e => [e.id, e.sharedWith ?? []]));
+  const inCareer = (e: Evaluation) => career === 'todas' || e.careers.includes(career) || Boolean(sharedWith.get(e.id)?.includes(career));
   const list = draft.evaluations
-    .filter(e => career === 'todas' || e.careers.includes(career))
+    .filter(inCareer)
     .filter(e => showPast || !e.date || due(e) >= today || e.id === editing)
     .sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
-  const pastCount = draft.evaluations.filter(e => (career === 'todas' || e.careers.includes(career)) && e.date && due(e) < today).length;
+  const pastCount = draft.evaluations.filter(e => inCareer(e) && e.date && due(e) < today).length;
 
   const nextId = () => Math.max(0, ...draft.evaluations.map(e => e.id)) + 1;
 
@@ -392,7 +403,10 @@ export default function Schedule() {
                           <span className="text-sm font-bold text-ink">
                             {e.code} {e.evalType || 'sin nombre'}
                           </span>
-                          <span className="text-xs tabular-nums text-slate-500">{e.careers.join(', ')}</span>
+                          <span className="text-xs tabular-nums text-slate-500">
+                            {e.careers.join(', ')}
+                            {sharedWith.get(e.id)?.length ? ` · también ${sharedWith.get(e.id)!.join(', ')}` : ''}
+                          </span>
                           {e.hidden && <Badge tone="amber">Oculta</Badge>}
                         </span>
                         <span className="block truncate text-xs text-slate-600">{e.description || 'Sin descripción'}</span>

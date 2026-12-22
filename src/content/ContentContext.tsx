@@ -12,6 +12,7 @@ import {
   lapsoList,
   withAutoLapso,
   lapsoOf,
+  shareDates,
   type LapsoRange,
   type Career,
   type Evaluation,
@@ -56,7 +57,9 @@ export function buildApi(saved: SiteContent): ContentApi {
   const content = withAutoLapso(saved);
   const tspDays = Math.ceil(content.lapso.tspHours / 24);
   // Las entregas ocultas no salen en el sitio, pero cuentan como fechas cargadas.
-  const allEvaluations = content.evaluations
+  // Con las fechas compartidas entre carreras que tienen la misma asignatura.
+  const shared = shareDates(content);
+  const allEvaluations = shared
     .filter(e => !e.hidden)
     .map((e): EvalView => {
       const subject = findSubject(content, e.code, e.careers);
@@ -76,7 +79,7 @@ export function buildApi(saved: SiteContent): ContentApi {
       };
     });
   const evaluations = allEvaluations.filter(e => e.lapso === content.lapso.id);
-  const currentAll = content.evaluations.filter(e => lapsoOf(content, e.date) === content.lapso.id);
+  const currentAll = shared.filter(e => lapsoOf(content, e.date) === content.lapso.id);
 
   // Asignaturas del semestre en curso que todavía no tienen ninguna fecha cargada.
   const missing = content.careers.flatMap(c =>
