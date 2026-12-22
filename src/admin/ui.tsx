@@ -402,6 +402,8 @@ export function ColorPicker({
   preview,
   hint,
   className = '',
+  inherited,
+  onClear,
 }: {
   label: string;
   value: ColorName | undefined;
@@ -409,8 +411,11 @@ export function ColorPicker({
   preview: string;
   hint?: ReactNode;
   className?: string;
+  // Color que toma si no se elige uno (el de su asesor). Con onClear se puede volver a él.
+  inherited?: { color: ColorName; from: string };
+  onClear?: () => void;
 }) {
-  const current = value ?? 'slate';
+  const current = value ?? inherited?.color ?? 'slate';
   // Cerrado muestra solo el color actual: con muchas asignaturas abiertas la página no se alarga.
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -429,15 +434,27 @@ export function ColorPicker({
         >
           {preview || '¿?'}
         </span>
-        <span className="text-xs font-normal text-slate-500">{COLOR_CLASSES[current].label}</span>
+        <span className="text-xs font-normal text-slate-500">
+          {COLOR_CLASSES[current].label}
+          {!value && inherited ? `, de ${inherited.from}` : ''}
+        </span>
         <span className="ml-auto flex items-center gap-1 text-xs font-bold text-brand-700">
           {open ? 'Listo' : 'Cambiar'}
           <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </span>
       </button>
-      <div id={listId} role="group" aria-label={label} hidden={!open} className="mt-1 flex flex-wrap gap-0.5">
+      <div id={listId} role="group" aria-label={label} hidden={!open} className="mt-1 flex flex-wrap items-center gap-0.5">
+        {onClear && value && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="mr-1 min-h-11 rounded-xl px-3 text-xs font-bold text-brand-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-50"
+          >
+            {inherited ? `Usar el de ${inherited.from}` : 'Sin color'}
+          </button>
+        )}
         {COLOR_NAMES.map(c => {
-          const on = c === current;
+          const on = Boolean(value || !onClear) && c === current;
           return (
             <button
               key={c}

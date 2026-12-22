@@ -5,6 +5,7 @@ import {
   CAREER_ICONS,
   COLOR_NAMES,
   advisorsForCode,
+  colorFor,
   byCode,
   driveId,
   planViewUrl,
@@ -63,7 +64,7 @@ interface CodeHit {
   code: string;
   name?: string; // si ya está en alguna carrera
   owners: Person[]; // asesores que la tienen en su carga
-  places: { career: string; semId: string; advisor: string }[]; // dónde está en el sitio
+  places: { career: string; semId: string; advisor?: string }[]; // dónde está en el sitio
 }
 
 // Todos los códigos conocidos: los de la carga académica de cada asesor y los que ya están en el sitio.
@@ -330,6 +331,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         if (!s.plan && same.plan) s.plan = same.plan;
         if (!s.central && same.central) s.central = same.central;
         if (same.byLink) s.byLink = true;
+        if (same.inPlan) s.inPlan = true;
         s.uc = same.uc;
       }
       if (owners.length && !owners.some(o => o.id === s.advisor)) s.advisor = (owners.find(o => o.id === same?.advisor) ?? owners[0]).id;
@@ -358,6 +360,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
     <span className="text-amber-900">Código nuevo: escribe el nombre una vez y guarda. Después sale solo en las demás carreras.</span>
   );
   const chosen = draft.advisors.find(a => a.id === subject.advisor);
+  const chosenCentral = chosen ? undefined : draft.central.find(p => p.id === subject.advisor);
   const advisorOptions = [
     ...owners.map(a => ({ value: a.id, label: a.name, hint: a.email ?? 'Correo por confirmar', group: `Dan la ${code} según su carga` })),
     ...draft.advisors
@@ -366,46 +369,50 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         value: a.id,
         label: a.name,
         hint: a.email ?? 'Correo por confirmar',
-        group: owners.length ? 'Otros asesores' : undefined,
+        group: owners.length ? 'Otros asesores' : 'Centro Local',
       })),
+    ...draft.central.map(p => ({ value: p.id, label: p.name, hint: p.email ?? 'Correo por confirmar', group: 'Nivel central' })),
   ];
-  const advisorHint =
-    !code || !chosen ? (
-      'Escribe el código y se sugiere el asesor según su carga académica.'
-    ) : owners.some(o => o.id === chosen.id) ? (
-      `Coincide con su carga académica. ${chosen.email ? `Correo: ${chosen.email}` : 'Correo por confirmar.'}`
-    ) : owners.length ? (
-      <span className="text-amber-900">
-        Según la carga académica, la {code} la da {owners.map(o => o.name).join(' o ')}.{' '}
-        <button
-          type="button"
-          className="font-bold text-brand-700 underline underline-offset-2"
-          onClick={() =>
-            set(s => {
-              s.advisor = owners[0].id;
-            })
-          }
-        >
-          Usar a {owners[0].name}
-        </button>
-      </span>
-    ) : (
-      <span>
-        Nadie tiene la {code} en su carga académica.{' '}
-        <button
-          type="button"
-          className="font-bold text-brand-700 underline underline-offset-2"
-          onClick={() =>
-            update(d => {
-              const a = d.advisors.find(x => x.id === chosen.id);
-              if (a) a.codes = [...new Set([...(a.codes ?? []), code])].sort(byCode);
-            })
-          }
-        >
-          Agregarla a la carga de {chosen.name}
-        </button>
-      </span>
-    );
+  const advisorHint = chosenCentral ? (
+    'Sale con su nombre y la marca «Nivel central».'
+  ) : !subject.advisor ? (
+    'Así sale «Asesor aún no publicado». Cuando lo publiquen, lo eliges aquí.'
+  ) : !code || !chosen ? (
+    'Escribe el código y se sugiere el asesor según su carga académica.'
+  ) : owners.some(o => o.id === chosen.id) ? (
+    `Coincide con su carga académica. ${chosen.email ? `Correo: ${chosen.email}` : 'Correo por confirmar.'}`
+  ) : owners.length ? (
+    <span className="text-amber-900">
+      Según la carga académica, la {code} la da {owners.map(o => o.name).join(' o ')}.{' '}
+      <button
+        type="button"
+        className="font-bold text-brand-700 underline underline-offset-2"
+        onClick={() =>
+          set(s => {
+            s.advisor = owners[0].id;
+          })
+        }
+      >
+        Usar a {owners[0].name}
+      </button>
+    </span>
+  ) : (
+    <span>
+      Nadie tiene la {code} en su carga académica.{' '}
+      <button
+        type="button"
+        className="font-bold text-brand-700 underline underline-offset-2"
+        onClick={() =>
+          update(d => {
+            const a = d.advisors.find(x => x.id === chosen.id);
+            if (a) a.codes = [...new Set([...(a.codes ?? []), code])].sort(byCode);
+          })
+        }
+      >
+        Agregarla a la carga de {chosen.name}
+      </button>
+    </span>
+  );
 
   const planId = subject.plan ? driveId(subject.plan) : '';
   return (
@@ -459,13 +466,14 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
       <div className="min-w-0 sm:col-span-3">
         <Select
           label="Asesor"
-          value={subject.advisor}
+          value={subject.advisor ?? ''}
           onChange={v =>
             set(s => {
-              s.advisor = v;
+              if (v) s.advisor = v;
+              else delete s.advisor;
             })
           }
-          placeholder={chosen ? undefined : 'Elige un asesor'}
+          placeholder="Sin asesor publicado"
           options={advisorOptions}
           hint={advisorHint}
         />
@@ -549,24 +557,45 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         hint="Opcional. Sale en un recuadro azul bajo la asignatura."
       />
       <ColorPicker
-        label="Color de la etiqueta"
+        label="Color"
         className="sm:col-span-6"
         value={draft.colors[subject.code]}
         preview={subject.code}
+        inherited={chosen?.color ? { color: chosen.color, from: chosen.name } : undefined}
+        onClear={() =>
+          update(d => {
+            delete d.colors[subject.code];
+          })
+        }
         onChange={v =>
           update(d => {
-            if (!subject.code) return;
-            if (v === 'slate') delete d.colors[subject.code];
-            else d.colors[subject.code] = v;
+            if (subject.code) d.colors[subject.code] = v;
           })
         }
         hint={
           subject.code
-            ? 'Sale así en el cronograma, la carrera y el directorio. Es el mismo en todas las carreras.'
+            ? 'Lo normal es dejar el color del asesor (se elige en Asesores). Uno propio aquí vale para esta asignatura en todas las carreras.'
             : 'Primero escribe el código de la asignatura.'
         }
       />
       <div className="sm:col-span-6">
+        <Check
+          label="El trabajo ya está en el plan de curso"
+          hint={`Sale en «Para adelantar»: el estudiante puede ir haciéndolo sin esperar a que lo publiquen.${elsewhere.length ? ` Se marca también en ${elsewhere.join(', ')}.` : ''}${subject.plan ? '' : ' Falta pegar el plan de curso.'}`}
+          checked={Boolean(subject.inPlan)}
+          onChange={v =>
+            update(d => {
+              const c = d.careers[careerIndex].semesters[semIndex].subjects[subIndex].code.trim();
+              for (const k of d.careers)
+                for (const sem of k.semesters)
+                  for (const x of sem.subjects)
+                    if (x === d.careers[careerIndex].semesters[semIndex].subjects[subIndex] || (c && x.code.trim() === c)) {
+                      if (v) x.inPlan = true;
+                      else delete x.inPlan;
+                    }
+            })
+          }
+        />
         <Check
           label="Se entrega por enlace compartido"
           hint="Como en 116: Google Docs en vez de PDF."
@@ -605,7 +634,7 @@ function SemesterBlock({
   const addSubject = () => {
     update(d => {
       // Sin asesor: al escribir el código se sugiere el de la carga académica.
-      d.careers[careerIndex].semesters[semIndex].subjects.push({ code: '', name: '', uc: 3, advisor: '' });
+      d.careers[careerIndex].semesters[semIndex].subjects.push({ code: '', name: '', uc: 3 });
     });
     setEditing(semester.subjects.length);
   };
@@ -700,7 +729,8 @@ function SemesterBlock({
           ) : (
             <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
               {semester.subjects.map((subject, i) => {
-                const advisor = draft.advisors.find(a => a.id === subject.advisor);
+                const advisor = draft.advisors.find(a => a.id === subject.advisor) ?? draft.central.find(p => p.id === subject.advisor);
+                const tagColor = colorFor(draft, subject.code, subject.advisor);
                 const isOpen = editing === i;
                 return (
                   <li key={i} className="px-3 py-2">
@@ -712,14 +742,15 @@ function SemesterBlock({
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
                       >
                         <span
-                          className={`inline-flex min-w-11 justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${(draft.colors[subject.code] ? COLOR_CLASSES[draft.colors[subject.code]] : COLOR_CLASSES.slate).tag}`}
+                          className={`inline-flex min-w-11 justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${COLOR_CLASSES[tagColor ?? 'slate'].tag}`}
                         >
                           {subject.code || '¿?'}
                         </span>
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-bold text-ink">{subject.name || 'Asignatura sin nombre'}</span>
                           <span className="block truncate text-xs text-slate-500">
-                            {Number.isFinite(subject.uc) ? subject.uc : '¿?'} U.C., {advisor?.name ?? 'sin asesor'}
+                            {Number.isFinite(subject.uc) ? subject.uc : '¿?'} U.C., {advisor?.name ?? 'sin asesor publicado'}
+                            {subject.inPlan ? ', ya en el plan' : ''}
                             {subject.plan ? '' : ', sin plan de curso'}
                           </span>
                         </span>

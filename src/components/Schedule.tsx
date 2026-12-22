@@ -201,7 +201,7 @@ export function ScheduleList({
                 <StatusBadge days={days} verb={ev.kind === 'TSP' ? nextStep(ev, today) : undefined} />
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                <SubjectTag code={ev.code} />
+                <SubjectTag code={ev.code} advisor={ev.advisorId} />
                 <span className="text-sm font-bold">{ev.subject}</span>
                 <CareerNote ev={ev} />
               </div>
@@ -251,7 +251,7 @@ export function ScheduleList({
                       <StatusBadge days={days} verb={ev.kind === 'TSP' ? nextStep(ev, today) : undefined} />
                     </td>
                     <td className="px-4 py-3.5">
-                      <SubjectTag code={ev.code} />
+                      <SubjectTag code={ev.code} advisor={ev.advisorId} />
                       <CareerNote ev={ev} />
                       <p className="mt-1 max-w-[12rem] text-sm font-bold leading-snug">{ev.subject}</p>
                     </td>
@@ -343,7 +343,7 @@ export function ScheduleList({
                   <li key={ev.id} className="flex flex-col gap-1 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:gap-4">
                     <span className="w-24 shrink-0 tabular-nums text-slate-500">{formatDate(dueDate(ev))}</span>
                     <span className="flex min-w-0 items-center gap-2">
-                      <SubjectTag code={ev.code} />
+                      <SubjectTag code={ev.code} advisor={ev.advisorId} />
                       <span>
                         <strong className="text-slate-700">{ev.evalType}:</strong> {ev.description}
                       </span>

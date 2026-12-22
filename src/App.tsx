@@ -14,6 +14,7 @@ import {
   Megaphone,
   Menu,
   MessagesSquare,
+  NotebookPen,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { CareerMenu } from './components/CareerMenu';
 import { CareerView } from './components/CareerView';
 import { Drawer, DrawerGroup, DrawerItem } from './components/Drawer';
 import { careerIcon } from './lib/icons';
+import { Ahead, hasAhead } from './components/Ahead';
 import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
 import { News, useNews } from './components/News';
@@ -30,12 +32,13 @@ import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
 
-type FixedTab = 'cronograma' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
+type FixedTab = 'cronograma' | 'adelantar' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
 // Una carrera se abre como #carrera-281.
 type Tab = FixedTab | `carrera-${string}`;
 
 const TABS: { id: FixedTab; label: string; short: string; toast: string; Icon: LucideIcon }[] = [
   { id: 'cronograma', label: 'Cronograma general', short: 'Cronograma', toast: 'Cronograma general', Icon: CalendarDays },
+  { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen },
   { id: 'novedades', label: 'Novedades', short: 'Novedades', toast: 'Novedades', Icon: Megaphone },
   { id: 'asesores', label: 'Asesores', short: 'Asesores', toast: 'Directorio de asesores', Icon: Users },
   { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp },
@@ -147,6 +150,8 @@ export default function App() {
     const nav = navRef.current;
     if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop });
   };
+  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada.
+  const infoTabs = TABS.slice(1).filter(t => t.id !== 'adelantar' || hasAhead(careers));
   const selectTab = (tab: (typeof TABS)[number]) => goTo(tab.id, 'Pestaña seleccionada', tab.toast);
   const selectCareer = (career: Career) => goTo(`carrera-${career.id}`, 'Carrera seleccionada', `${career.name} (${career.id})`);
 
@@ -319,7 +324,7 @@ export default function App() {
               >
                 {renderTab(TABS[0])}
                 <CareerMenu careers={careers} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
-                {TABS.slice(1).map(renderTab)}
+                {infoTabs.map(renderTab)}
               </div>
             </nav>
 
@@ -365,7 +370,7 @@ export default function App() {
                 })}
               </DrawerGroup>
               <DrawerGroup title="Información">
-                {TABS.slice(1).map(tab => (
+                {infoTabs.map(tab => (
                   <DrawerItem
                     key={tab.id}
                     active={shownTab === tab.id}
@@ -390,6 +395,7 @@ export default function App() {
                 >
                   {shownTab === 'cronograma' && <ScheduleView today={today} />}
                   {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
+                  {shownTab === 'adelantar' && <Ahead today={today} />}
                   {shownTab === 'novedades' && <News news={news} today={today} />}
                   {shownTab === 'asesores' && <Directory />}
                   <Suspense fallback={<p className="py-10 text-center text-sm text-slate-600">Cargando</p>}>

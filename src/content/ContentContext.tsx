@@ -3,8 +3,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_CONTENT } from '../../shared/default-content';
 import {
+  colorFor,
   findPerson,
   findSubject,
+  subjectAdvisor,
   isoWeek,
   activeSubjects,
   lapsoList,
@@ -21,11 +23,14 @@ import { addDays } from '../lib/dates';
 
 const STORAGE_KEY = 'contenido-v1';
 
+export const NO_ADVISOR = 'Asesor aún no publicado';
+
 export interface EvalView extends Evaluation {
   dateStr: string;
   due: string; // último día para entregar
   subject: string;
   advisor: string;
+  advisorId?: string;
   email: string;
   week: string;
   byLink: boolean;
@@ -36,13 +41,14 @@ export interface ContentApi {
   content: SiteContent;
   careers: Career[];
   career: (id: string) => Career | undefined;
-  advisor: (id: string | undefined) => Person | undefined;
+  advisor: (id: string | undefined) => Person | undefined; // del Centro Local o de nivel central
+  who: (id: string | undefined) => { person: Person; central: boolean } | undefined;
   central: (id: string | undefined) => Person | undefined;
   evaluations: EvalView[]; // solo las del lapso en curso
   allEvaluations: EvalView[]; // las de todos los lapsos
   lapsos: LapsoRange[]; // del más nuevo al más viejo
   missing: { career: string; code: string; name: string }[];
-  color: (code: string) => { tag: string; border: string };
+  color: (code: string, advisorId?: string) => { tag: string; border: string };
 }
 
 export function buildApi(saved: SiteContent): ContentApi {
@@ -53,13 +59,15 @@ export function buildApi(saved: SiteContent): ContentApi {
     .filter(e => !e.hidden)
     .map((e): EvalView => {
       const subject = findSubject(content, e.code, e.careers);
-      const advisor = findPerson(content.advisors, subject?.advisor);
+      const who = subjectAdvisor(content, subject?.advisor);
+      const advisor = who?.person;
       return {
         ...e,
         dateStr: e.date,
         due: e.kind === 'TSP' ? addDays(e.date, tspDays) : e.date,
         subject: subject?.name ?? e.code,
-        advisor: advisor?.name ?? 'Asesor por confirmar',
+        advisor: advisor ? `${advisor.name}${who.central ? ' (nivel central)' : ''}` : NO_ADVISOR,
+        advisorId: subject?.advisor,
         email: advisor?.email ?? '',
         week: `Sem. ${isoWeek(e.date)}`,
         byLink: Boolean(subject?.byLink),
@@ -80,14 +88,15 @@ export function buildApi(saved: SiteContent): ContentApi {
     content,
     careers: content.careers,
     career: id => content.careers.find(c => c.id === id),
-    advisor: id => findPerson(content.advisors, id),
+    advisor: id => subjectAdvisor(content, id)?.person,
+    who: id => subjectAdvisor(content, id),
     central: id => findPerson(content.central, id),
     evaluations,
     allEvaluations,
     lapsos: lapsoList(content),
     missing,
-    color: code => {
-      const name = content.colors[code];
+    color: (code, advisorId) => {
+      const name = colorFor(content, code, advisorId);
       return name ? COLOR_CLASSES[name] : DEFAULT_COLOR;
     },
   };

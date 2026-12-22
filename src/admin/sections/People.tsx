@@ -2,10 +2,10 @@
 // Cada asesor guarda su carga académica (los códigos que da). Con ella el panel sugiere el asesor al
 // crear una asignatura y avisa cuando el sitio no coincide con la carga.
 import { useState, type KeyboardEvent } from 'react';
-import { AlertTriangle, ChevronDown, Plus, Search, X } from 'lucide-react';
-import { byCode, parseCodes, type Person, type SiteContent } from '../../../shared/content';
+import { AlertTriangle, ChevronDown, Palette, Plus, Search, X } from 'lucide-react';
+import { byCode, colorFor, COLOR_NAMES, parseCodes, type ColorName, type Person, type SiteContent } from '../../../shared/content';
 import { COLOR_CLASSES } from '../../lib/colors';
-import { Badge, Button, DeleteButton, Empty, Panel, SectionTitle, Text, inputClass, slugify, useDraft } from '../ui';
+import { Badge, Button, ColorPicker, DeleteButton, Empty, Panel, SectionTitle, Text, inputClass, slugify, useDraft } from '../ui';
 
 type ListKey = 'advisors' | 'central';
 
@@ -25,7 +25,8 @@ function usage(d: SiteContent, key: ListKey, id: string): Use[] {
     for (const s of c.semesters)
       for (const x of s.subjects) {
         const k = `${c.id}|${x.code}`;
-        if (x[field] === id && !seen.has(k)) {
+        // Alguien de nivel central también puede estar puesto como asesor cuando no se publicó uno.
+        if ((x[field] === id || (key === 'central' && x.advisor === id)) && !seen.has(k)) {
           seen.add(k);
           out.push({ career: c.id, short: c.short, code: x.code, name: x.name });
         }
@@ -60,13 +61,25 @@ function heldByOthers(d: SiteContent, p: Person) {
   return out;
 }
 
-const tagClass = (d: SiteContent, code: string) => (d.colors[code] ? COLOR_CLASSES[d.colors[code]] : COLOR_CLASSES.slate).tag;
+const tagClass = (d: SiteContent, code: string, advisorId?: string) => COLOR_CLASSES[colorFor(d, code, advisorId) ?? 'slate'].tag;
 
-function CodeChip({ d, use }: { d: SiteContent; use: Use }) {
+// Da un color a cada asesor que no tiene, empezando por los que nadie usa. Si se acaban, repite el menos usado.
+function shareColors(d: SiteContent) {
+  const count = new Map<ColorName, number>(COLOR_NAMES.filter(c => c !== 'slate').map(c => [c, 0]));
+  for (const a of d.advisors) if (a.color) count.set(a.color, (count.get(a.color) ?? 0) + 1);
+  for (const a of d.advisors) {
+    if (a.color) continue;
+    const [least] = [...count.entries()].sort((x, y) => x[1] - y[1]);
+    a.color = least[0];
+    count.set(least[0], least[1] + 1);
+  }
+}
+
+function CodeChip({ d, use, advisorId }: { d: SiteContent; use: Use; advisorId?: string }) {
   return (
     <span
       title={use.name}
-      className={`inline-flex min-w-10 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${tagClass(d, use.code)}`}
+      className={`inline-flex min-w-10 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${tagClass(d, use.code, advisorId)}`}
     >
       {use.code}
     </span>
@@ -157,6 +170,8 @@ function PersonRow({
   const notInLoad = isAdvisor && codes.length ? used.filter(u => !codes.includes(u.code)) : [];
   const others = isAdvisor ? heldByOthers(draft, p) : [];
   const warnings = notInLoad.length + others.length;
+  // Códigos suyos que tienen un color elegido en la asignatura: ese manda sobre el del asesor.
+  const ownColor = isAdvisor ? [...new Set([...codes, ...used.map(u => u.code)])].filter(c => draft.colors[c]).sort(byCode) : [];
   const set = (recipe: (x: Person) => void) => update(d => recipe(d[listKey][index]));
 
   const summary = (
@@ -270,6 +285,44 @@ function PersonRow({
 
           {isAdvisor && (
             <div>
+              <ColorPicker
+                label="Color de sus asignaturas"
+                value={p.color}
+                preview={codes[0] ?? used[0]?.code ?? 'Aa'}
+                onClear={() =>
+                  set(x => {
+                    delete x.color;
+                  })
+                }
+                onChange={v =>
+                  set(x => {
+                    if (v === 'slate') delete x.color;
+                    else x.color = v;
+                  })
+                }
+                hint="Todas sus asignaturas salen con este color en el cronograma, las carreras y el directorio."
+              />
+              {ownColor.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <span>Con color propio, no cambian: {ownColor.join(', ')}.</span>
+                  <button
+                    type="button"
+                    className="font-bold text-brand-700 underline underline-offset-2"
+                    onClick={() =>
+                      update(d => {
+                        for (const c of ownColor) delete d.colors[c];
+                      })
+                    }
+                  >
+                    Que usen el de este asesor
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {isAdvisor && (
+            <div>
               <p className="mb-1 text-sm font-bold text-slate-800">Carga académica ({codes.length})</p>
               <CodeEditor
                 codes={codes}
@@ -297,7 +350,7 @@ function PersonRow({
                     </dt>
                     <dd className="flex flex-wrap gap-1">
                       {g.items.map(u => (
-                        <CodeChip key={u.code} d={draft} use={u} />
+                        <CodeChip key={u.code} d={draft} use={u} advisorId={isAdvisor ? p.id : undefined} />
                       ))}
                     </dd>
                   </div>
@@ -396,14 +449,30 @@ function PersonList({
     setOpenIndex(0);
   };
 
+  const withoutColor = listKey === 'advisors' ? people.filter(p => !p.color).length : 0;
+
   return (
     <Panel
       title={title}
       description={description}
       actions={
-        <Button Icon={Plus} onClick={add}>
-          Agregar
-        </Button>
+        <>
+          {withoutColor > 0 && (
+            <Button
+              Icon={Palette}
+              onClick={() =>
+                update(d => {
+                  shareColors(d);
+                })
+              }
+            >
+              Dar color a {withoutColor === 1 ? '1 asesor' : `${withoutColor} asesores`}
+            </Button>
+          )}
+          <Button Icon={Plus} onClick={add}>
+            Agregar
+          </Button>
+        </>
       }
     >
       {people.length > 6 && (

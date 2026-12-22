@@ -34,8 +34,8 @@ export function StatusBadge({ days, verb }: { days: number; verb?: string }) {
   );
 }
 
-export function SubjectTag({ code, children }: { code: string; children?: ReactNode }) {
-  const { tag } = useContent().color(code);
+export function SubjectTag({ code, advisor, children }: { code: string; advisor?: string; children?: ReactNode }) {
+  const { tag } = useContent().color(code, advisor);
   return (
     <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${tag}`}>
       {children ?? code}

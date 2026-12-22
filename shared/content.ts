@@ -60,6 +60,8 @@ export interface Person {
   // Carga académica: códigos de las asignaturas que da, existan o no en el sitio.
   // Con esto el panel sugiere el asesor al escribir el código de una asignatura.
   codes?: string[];
+  // Color de las etiquetas de sus asignaturas. Una asignatura con color propio en `colors` lo conserva.
+  color?: ColorName;
 }
 
 export interface Subject {
@@ -67,11 +69,13 @@ export interface Subject {
   name: string;
   uc: number;
   prereq?: string;
-  advisor: string; // id de un asesor
+  // Asesor del Centro Local o, si ese lapso no se publicó, alguien de nivel central. Vacío = sin asesor publicado.
+  advisor?: string;
   central?: string; // id de un corrector de nivel central
   plan?: string; // id del PDF en Google Drive
   note?: string;
   byLink?: boolean; // se entrega con enlace compartido en vez de PDF
+  inPlan?: boolean; // el trabajo ya viene en el plan de curso: se puede ir haciendo antes de que lo publiquen
 }
 
 export interface SemesterGroup {
@@ -254,6 +258,23 @@ export function findSubject(content: SiteContent, code: string, careerIds?: stri
 
 export const findPerson = (list: Person[], id: string | undefined) => (id ? list.find(p => p.id === id) : undefined);
 
+// Quién da una asignatura. Si no hubo asesor del Centro Local se puede poner a alguien de nivel central.
+export function subjectAdvisor(content: Pick<SiteContent, 'advisors' | 'central'>, id: string | undefined) {
+  const local = findPerson(content.advisors, id);
+  if (local) return { person: local, central: false };
+  const central = findPerson(content.central, id);
+  return central ? { person: central, central: true } : undefined;
+}
+
+// Color de la etiqueta de un código: el propio de la asignatura si lo tiene, si no el de su asesor.
+// `advisorId` cuando ya se sabe quién la da (una misma asignatura puede tener otro asesor en otra carrera).
+export function colorFor(content: SiteContent, code: string, advisorId?: string): ColorName | undefined {
+  const own = content.colors[code];
+  if (own) return own;
+  const id = advisorId ?? findSubject(content, code)?.advisor;
+  return findPerson(content.advisors, id)?.color;
+}
+
 // Validación (servidor)
 
 export class ContentError extends Error {}
@@ -371,6 +392,7 @@ function person(value: unknown, path: string): Person {
   if (e) p.email = e;
   const l = url(o.link, `${path} enlace`, true);
   if (l) p.link = l;
+  if (o.color !== undefined && o.color !== 'slate') p.color = oneOf(o.color, `${path} color`, COLOR_NAMES);
   if (o.codes !== undefined) {
     const codes = list(o.codes, `${path} carga académica`, 120, (c, at) => pattern(c, at, CODE, 'un código tiene solo números y letras'));
     // Sin repetidos y en orden, para que se lea fácil.
@@ -395,8 +417,8 @@ function subject(value: unknown, path: string): Subject {
     code: pattern(o.code, `${path} código`, CODE, 'el código va sin espacios, por ejemplo 116', 8),
     name: text(o.name, `${path} nombre`, 120),
     uc: int(o.uc, `${path} U.C.`, 0, 30),
-    advisor: pattern(o.advisor, `${path} asesor`, ID, 'elige un asesor'),
   };
+  if (typeof o.advisor === 'string' && o.advisor.trim()) s.advisor = pattern(o.advisor, `${path} asesor`, ID, 'elige un asesor');
   const prereq = optText(o.prereq, `${path} requisito`, 80);
   if (prereq) s.prereq = prereq;
   const central = optText(o.central, `${path} corrector central`, 40);
@@ -410,6 +432,7 @@ function subject(value: unknown, path: string): Subject {
   const note = optText(o.note, `${path} nota`, 400, true);
   if (note) s.note = note;
   if (o.byLink === true) s.byLink = true;
+  if (o.inPlan === true) s.inPlan = true;
   return s;
 }
 
@@ -628,7 +651,7 @@ export function validateContent(value: unknown): SiteContent {
     for (const sem of c.semesters) {
       for (const s of sem.subjects) {
         const where = `${c.short}, ${sem.label}, ${s.code}`;
-        if (!advisorIds.has(s.advisor)) bad(where, 'el asesor elegido ya no existe');
+        if (s.advisor && !advisorIds.has(s.advisor) && !centralIds.has(s.advisor)) bad(where, 'el asesor elegido ya no existe');
         if (s.central && !centralIds.has(s.central)) bad(where, 'el corrector de nivel central ya no existe');
       }
     }

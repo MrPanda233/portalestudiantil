@@ -32,7 +32,7 @@ function AdvisorRow({ entry, q }: { entry: AdvisorEntry; q: string }) {
                   : undefined
               }
             >
-              <SubjectTag code={s.code} />
+              <SubjectTag code={s.code} advisor={advisor.id} />
               {s.name && <span className="sr-only"> {s.name}</span>}
             </li>
           ))}

@@ -1,35 +1,53 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CalendarDays, Download, Eye, FolderDown, Globe, GraduationCap, Info, Link2 } from 'lucide-react';
+import { CalendarDays, Download, Eye, FolderDown, Globe, GraduationCap, Info, Link2, NotebookPen } from 'lucide-react';
 import { planDownloadUrl, planViewUrl, type Career, type Subject } from '../../shared/content';
-import { useContent } from '../content/ContentContext';
+import { NO_ADVISOR, useContent } from '../content/ContentContext';
 import { NextAlert, ScheduleList } from './Schedule';
 import { Chips, CopyButton, EASE_OUT, EmailLink, SectionHeading, SubjectTag, useUi } from './ui';
 
 function SubjectRow({ subject }: { subject: Subject }) {
   const api = useContent();
-  const advisor = api.advisor(subject.advisor) ?? { id: '', name: 'Asesor por confirmar' };
+  const who = api.who(subject.advisor);
+  const advisor = who?.person;
   const central = api.central(subject.central);
   return (
     <li className="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
       <div className="flex min-w-0 items-start gap-3">
-        <SubjectTag code={subject.code} />
+        <SubjectTag code={subject.code} advisor={subject.advisor} />
         <div className="min-w-0">
           <p className="font-bold leading-snug text-ink">{subject.name}</p>
           <p className="text-sm text-slate-600">
             {subject.uc} U.C.{subject.prereq ? `, requiere ${subject.prereq}` : ''}
           </p>
-          <div className="mt-1 text-sm text-slate-700">
-            <span className="font-bold">{advisor.name}</span>
-            {advisor.email ? (
-              <span className="ml-1 inline-flex items-center">
-                <EmailLink email={advisor.email} className="text-xs" />
-                <CopyButton text={advisor.email} />
-              </span>
-            ) : (
-              <span className="ml-1 text-xs text-slate-500">(correo por confirmar)</span>
-            )}
-          </div>
+          {advisor ? (
+            <div className="mt-1 text-sm text-slate-700">
+              <span className="font-bold">{advisor.name}</span>
+              {who.central && (
+                <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[0.6875rem] font-bold text-slate-600 ring-1 ring-inset ring-slate-200">
+                  Nivel central
+                </span>
+              )}
+              {advisor.email ? (
+                <span className="ml-1 inline-flex items-center">
+                  <EmailLink email={advisor.email} className="text-xs" />
+                  <CopyButton text={advisor.email} />
+                </span>
+              ) : (
+                <span className="ml-1 text-xs text-slate-500">(correo por confirmar)</span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500">{NO_ADVISOR}</p>
+          )}
+          {subject.inPlan && (
+            <a
+              href="#adelantar"
+              className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100"
+            >
+              <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" /> El trabajo ya está en el plan: puedes adelantarlo
+            </a>
+          )}
           {subject.note && (
             <p className="mt-1.5 flex max-w-2xl items-start gap-1.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs leading-relaxed text-blue-950">
               <Info className="mt-px h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" /> {subject.note}
@@ -54,7 +72,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
       </div>
       {subject.plan ? (
         <div className="flex shrink-0 flex-wrap gap-2 pl-11 lg:pl-0">
-          {advisor.link && (
+          {advisor?.link && (
             <a
               href={advisor.link}
               target="_blank"
@@ -66,7 +84,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
           )}
           <a
             href={planDownloadUrl(subject.plan)}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition-colors ${advisor.link ? 'text-brand-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-50' : 'bg-brand-700 text-white hover:bg-brand-800'}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition-colors ${advisor?.link ? 'text-brand-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-50' : 'bg-brand-700 text-white hover:bg-brand-800'}`}
             aria-label={`Descargar plan de curso de ${subject.name}`}
           >
             <Download className="h-4 w-4" aria-hidden="true" /> Plan de curso
