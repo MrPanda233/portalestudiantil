@@ -33,6 +33,7 @@ import { EXPIRED_ELSEWHERE, SessionGuard } from './SessionGuard';
 import { Drawer, DrawerGroup, DrawerItem } from '../components/Drawer';
 import { Button, DraftContext, Text, type DraftApi } from './ui';
 import { mergeContent } from './merge';
+import { announceContentSaved } from '../lib/live';
 
 const Overview = lazyPage(() => import('./sections/Overview'));
 const General = lazyPage(() => import('./sections/General'));
@@ -439,7 +440,10 @@ function Dashboard({ user, onOut, note }: { user: AdminUser; onOut: (reason?: st
   }, []);
 
   const put = (baseVersion: number, content: SiteContent) =>
-    api<{ content: SiteContent }>('content', { method: 'PUT', body: { baseVersion, content } }).then(r => r.content);
+    api<{ content: SiteContent }>('content', { method: 'PUT', body: { baseVersion, content } }).then(r => {
+      announceContentSaved();
+      return r.content;
+    });
 
   // Si otro administrador guardó mientras yo editaba, se juntan los cambios: lo que tocó cada uno
   // se respeta. Solo si los dos cambiamos lo mismo se pregunta qué hacer.

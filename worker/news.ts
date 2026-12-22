@@ -12,6 +12,7 @@ import {
   type NewsPage,
   type NewsPost,
 } from '../shared/news';
+import { currentVersion } from './content';
 import { DAY, fail, json, readJson, type Env } from './http';
 
 const SCHEMA = [
@@ -96,6 +97,10 @@ const cursorOf = (request: Request) => {
 const MEMORY_MS = 15_000;
 let firstPage: { at: number; page: NewsPage } | null = null;
 
+export const forgetFirstNewsPage = () => {
+  firstPage = null;
+};
+
 // GET /api/news y GET /api/news/media/:id
 export async function handlePublicNews(request: Request, env: Env) {
   if (request.method !== 'GET') return fail('Método no permitido.', 405);
@@ -103,7 +108,12 @@ export async function handlePublicNews(request: Request, env: Env) {
   if (pathname === '/api/news') {
     const cursor = cursorOf(request);
     if (cursor) return json(await listNews(env, cursor), 200, 'no-cache');
-    if (!firstPage || Date.now() - firstPage.at > MEMORY_MS) firstPage = { at: Date.now(), page: await listNews(env, null) };
+    // La revisión periódica de novedades también dice la versión del contenido. Así el sitio abierto se
+    // entera de los cambios del panel sin hacer otro pedido aparte.
+    if (!firstPage || Date.now() - firstPage.at > MEMORY_MS) {
+      const [page, contentVersion] = await Promise.all([listNews(env, null), currentVersion(env)]);
+      firstPage = { at: Date.now(), page: { ...page, contentVersion } };
+    }
     return json(firstPage.page, 200, 'no-cache');
   }
 

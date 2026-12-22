@@ -1,6 +1,6 @@
 // Contenido del sitio para toda la web. Arranca con la última copia guardada en el teléfono (o la inicial)
 // y se actualiza con la versión del servidor, que es la que edita el administrador.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_CONTENT } from '../../shared/default-content';
 import {
   colorFor,
@@ -20,6 +20,7 @@ import {
 } from '../../shared/content';
 import { COLOR_CLASSES, DEFAULT_COLOR } from '../lib/colors';
 import { addDays } from '../lib/dates';
+import { CONTENT_CHANNEL, onContentVersion } from '../lib/live';
 
 const STORAGE_KEY = 'contenido-v1';
 
@@ -122,6 +123,9 @@ function savedCopy(): SiteContent {
 // `override` lo usa el panel para la vista previa: muestra el borrador sin tocar el servidor.
 export function ContentProvider({ children, override }: { children: ReactNode; override?: SiteContent }) {
   const [content, setContent] = useState<SiteContent>(() => override ?? savedCopy());
+  // Versión que se está mostrando, para saber si un aviso trae algo nuevo.
+  const shown = useRef(content.version);
+  shown.current = content.version;
 
   useEffect(() => {
     if (override) return;
@@ -157,9 +161,23 @@ export function ContentProvider({ children, override }: { children: ReactNode; o
       else if (hiddenAt && Date.now() - hiddenAt > 5 * 60_000) load();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    // Cambios del panel sin recargar: la revisión de novedades trae la versión del contenido,
+    // y el panel abierto en este navegador avisa al guardar.
+    const offVersion = onContentVersion(version => {
+      if (version > shown.current) load();
+    });
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(CONTENT_CHANNEL);
+      channel.onmessage = () => load();
+    } catch {
+      // Navegadores viejos: queda la revisión de novedades.
+    }
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', onVisibility);
+      offVersion();
+      channel?.close();
     };
   }, [override]);
 

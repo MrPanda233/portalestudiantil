@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { ChevronLeft, ChevronRight, Megaphone, Pin, Play, RefreshCw, X } from 'lucide-react';
 import { newsImageUrl, parseNews, videoLink, type NewsImage, type NewsPage, type NewsPost } from '../../shared/news';
 import { inUse } from '../lib/active';
+import { announceContentVersion } from '../lib/live';
 import { getCaracasDateKey } from '../lib/dates';
 
 const SEEN_KEY = 'novedades-vistas';
@@ -281,14 +282,16 @@ const readSeen = () => {
 };
 
 // Se carga al abrir el sitio para poder mostrar cuántos avisos nuevos hay en la pestaña.
-const SYNC_EVERY = 60_000;
+const SYNC_EVERY = 30_000;
 // Canal entre pestañas del mismo navegador: el panel lo usa para avisar que cambió algo.
 export const NEWS_CHANNEL = 'cronograma-novedades';
 
 async function getNews(cursor?: number): Promise<NewsPage> {
   const res = await fetch(`/api/news${cursor ? `?antes=${cursor}` : ''}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
   if (!res.ok) throw new Error(String(res.status));
-  return (await res.json()) as NewsPage;
+  const page = (await res.json()) as NewsPage;
+  if (page.contentVersion) announceContentVersion(page.contentVersion);
+  return page;
 }
 
 export function useNews(): NewsState {
@@ -336,7 +339,7 @@ export function useNews(): NewsState {
     lastSync.current = Date.now();
   }, [fetchPage]);
 
-  // Mientras alguien usa la página, revisa cada minuto; al volver a la pestaña, revisa en seguida.
+  // Mientras alguien usa la página, revisa cada 30 segundos; al volver a la pestaña, revisa en seguida.
   // Si el panel está abierto en este mismo navegador, avisa al instante de cada cambio.
   useEffect(() => {
     const timer = setInterval(() => {

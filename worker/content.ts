@@ -2,6 +2,7 @@
 import { DEFAULT_CONTENT } from '../shared/default-content';
 import { validateContent, type SiteContent } from '../shared/content';
 import { json, jsonText, type Env } from './http';
+import { forgetFirstNewsPage } from './news';
 
 const HISTORY_KEEP = 60;
 
@@ -32,7 +33,7 @@ export async function loadContent(env: Env): Promise<SiteContent> {
   }
 }
 
-async function currentVersion(env: Env) {
+export async function currentVersion(env: Env) {
   try {
     const row = await env.DB.prepare(`SELECT version FROM content WHERE id = 1`).first<{ version: number }>();
     return row?.version ?? 0;
@@ -79,6 +80,7 @@ export function describeChanges(before: SiteContent, after: SiteContent) {
 // Guarda una versión nueva. Falla si otra persona guardó antes (baseVersion distinta).
 export async function saveContent(env: Env, input: unknown, baseVersion: number, username: string, summary?: string) {
   forgetPublicContent();
+  forgetFirstNewsPage();
   const current = await loadContent(env);
   if (current.version !== baseVersion) {
     return { conflict: true as const, version: current.version };

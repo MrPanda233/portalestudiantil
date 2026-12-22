@@ -430,7 +430,7 @@ export default function News({ onError }: { onError: (err: unknown) => void }) {
       channel.postMessage('cambio');
       channel.close();
     } catch {
-      // Sin BroadcastChannel, el sitio se entera en su próxima revisión (20 s).
+      // Sin BroadcastChannel, el sitio se entera en su próxima revisión.
     }
   }, [load]);
 
