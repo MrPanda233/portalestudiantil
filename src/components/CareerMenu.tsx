@@ -4,8 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { Check, ChevronDown, ChevronRight, GraduationCap } from 'lucide-react';
-import { careerGroup, groupCareers, type Career, type CareerGroup } from '../../shared/content';
-import { careerIcon, GROUP_ICON } from '../lib/icons';
+import { branchList, branchOf, groupCareers, type Career, type SiteContent } from '../../shared/content';
+import { careerIcon } from '../lib/icons';
 
 const LIST_WIDTH = 340;
 const GROUPS_WIDTH = 224;
@@ -13,12 +13,12 @@ const GROUPS_WIDTH = 224;
 const HOVER_WAIT = 120;
 
 export function CareerMenu({
-  careers,
+  content,
   activeId,
   onSelect,
   underline,
 }: {
-  careers: Career[];
+  content: Pick<SiteContent, 'careers' | 'branches'>;
   activeId: string | null;
   onSelect: (career: Career) => void;
   underline: React.ReactNode;
@@ -28,11 +28,11 @@ export function CareerMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const hover = useRef(0);
-  const active = careers.find(c => c.id === activeId) ?? null;
+  const active = content.careers.find(c => c.id === activeId) ?? null;
   const ActiveIcon = active ? careerIcon(active.icon) : GraduationCap;
 
-  const groups = groupCareers(careers);
-  const [groupId, setGroupId] = useState<CareerGroup | null>(null);
+  const groups = groupCareers(content);
+  const [groupId, setGroupId] = useState<string | null>(null);
   const group = groups.find(g => g.id === groupId) ?? groups[0];
   const split = groups.length > 1;
 
@@ -50,7 +50,7 @@ export function CareerMenu({
   }, [open, place]);
 
   const show = () => {
-    if (active) setGroupId(careerGroup(active));
+    if (active) setGroupId(branchOf(active, branchList(content)));
     setOpen(true);
   };
 
@@ -127,11 +127,11 @@ export function CareerMenu({
         data-active-tab={active ? '' : undefined}
         className={`relative flex min-h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-1 py-3 text-sm font-bold transition-colors sm:px-3 ${active || open ? 'text-brand-800' : 'text-slate-500 hover:text-slate-900'}`}
       >
-        <ActiveIcon className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+        <ActiveIcon className="hidden h-4 w-4 shrink-0 xl:block" aria-hidden="true" />
         {active ? (
           <>
-            <span className="lg:hidden">{active.id}</span>
-            <span className="hidden max-w-[14rem] truncate lg:inline">
+            <span className="xl:hidden">{active.id}</span>
+            <span className="hidden max-w-[11rem] truncate xl:inline">
               {active.short} ({active.id})
             </span>
           </>
@@ -169,7 +169,7 @@ export function CareerMenu({
                   style={{ width: GROUPS_WIDTH }}
                 >
                   {groups.map(g => {
-                    const Icon = GROUP_ICON[g.id];
+                    const Icon = careerIcon(g.icon);
                     const on = g.id === group.id;
                     return (
                       <button

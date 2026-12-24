@@ -11,6 +11,8 @@ const SECTIONS: { key: keyof SiteContent; label: string; id?: (item: never) => s
   { key: 'lapsos', label: 'Lapsos' },
   { key: 'site', label: 'Datos generales' },
   { key: 'careers', label: 'Carreras', id: (c: { id: string }) => c.id },
+  { key: 'branches', label: 'Ramas de carreras' },
+  { key: 'enroll', label: 'Qué puedo inscribir' },
   { key: 'advisors', label: 'Asesores', id: (p: { id: string }) => p.id },
   { key: 'central', label: 'Correctores', id: (p: { id: string }) => p.id },
   { key: 'evaluations', label: 'Cronograma', id: (e: { id: number }) => String(e.id) },

@@ -1,21 +1,18 @@
 // Carreras, semestres y asignaturas. Al cambiar un código, las entregas del cronograma lo siguen.
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, ChevronDown, ExternalLink, Pencil, Plus, UserPlus } from 'lucide-react';
+import { ArrowUp, ChevronDown, ExternalLink, ListTree, Pencil, Plus, UserPlus } from 'lucide-react';
 import {
-  CAREER_GROUPS,
-  CAREER_GROUP_LABEL,
   advisorsForCode,
   colorFor,
   byCode,
-  careerGroup,
+  branchList,
+  branchOf,
   driveId,
   groupCareers,
-  groupFromName,
   planViewUrl,
   workNames,
   worksToPublish,
   type Career,
-  type CareerGroup,
   type Person,
   type SiteContent,
   type Subject,
@@ -23,6 +20,7 @@ import {
 import { COLOR_CLASSES } from '../../lib/colors';
 import { colorOwners } from '../../lib/colorOwners';
 import { careerIcon } from '../../lib/icons';
+import { Branches } from '../Branches';
 import { IconPicker } from '../IconPicker';
 import {
   Badge,
@@ -529,6 +527,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
           set(s => {
             if (v) s.prereq = v;
             else delete s.prereq;
+            delete s.prereqOk;
           })
         }
         placeholder="177 o 96 UC"
@@ -946,16 +945,15 @@ function CareerEditor({ index }: { index: number }) {
             hint="Para el menú y los botones."
           />
           <Select
-            label="Grupo en el menú"
+            label="Rama en el menú"
             className="sm:col-span-2"
-            value={careerGroup(career)}
+            value={branchOf(career, branchList(draft))}
             onChange={v =>
               set(c => {
-                if (v === groupFromName(c.name)) delete c.group;
-                else c.group = v as CareerGroup;
+                c.group = v;
               })
             }
-            options={CAREER_GROUPS.map(g => ({ value: g, label: CAREER_GROUP_LABEL[g] }))}
+            options={branchList(draft).map(b => ({ value: b.id, label: b.label }))}
           />
           <NumberField
             label="U.C. de la carrera"
@@ -1074,15 +1072,26 @@ export default function Careers() {
     setSelected(draft.careers.length);
   };
 
+  const branches = useRef<HTMLDivElement>(null);
+  const goBranches = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    branches.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  };
+
   return (
     <>
       <SectionTitle
         title="Carreras y asignaturas"
         description="Pensum, asesores, planes de curso y notas de cada carrera."
         actions={
-          <Button tone="primary" Icon={Plus} onClick={addCareer}>
-            Agregar carrera
-          </Button>
+          <>
+            <Button Icon={ListTree} onClick={goBranches}>
+              Ramas del menú
+            </Button>
+            <Button tone="primary" Icon={Plus} onClick={addCareer}>
+              Agregar carrera
+            </Button>
+          </>
         }
       />
       <Select
@@ -1090,11 +1099,14 @@ export default function Careers() {
         className="mb-5 w-full max-w-sm"
         value={String(index)}
         onChange={v => setSelected(Number(v))}
-        options={groupCareers(draft.careers).flatMap(g =>
+        options={groupCareers(draft).flatMap(g =>
           g.careers.map(c => ({ value: String(draft.careers.indexOf(c)), label: `${c.short || 'Sin nombre'} (${c.id})`, group: g.label })),
         )}
       />
       <CareerEditor key={`${index}-${draft.careers.length}`} index={index} />
+      <div ref={branches} className="mt-5 scroll-mt-20">
+        <Branches />
+      </div>
     </>
   );
 }

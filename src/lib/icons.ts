@@ -34,7 +34,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { CareerGroup, CareerIcon } from '../../shared/content';
+import type { CareerIcon } from '../../shared/content';
 
 export const CAREER_ICON: Record<CareerIcon, { Icon: LucideIcon; label: string }> = {
   hardhat: { Icon: HardHat, label: 'Casco' },
@@ -73,8 +73,6 @@ export const CAREER_ICON: Record<CareerIcon, { Icon: LucideIcon; label: string }
 };
 
 export const careerIcon = (icon: CareerIcon) => (CAREER_ICON[icon] ?? CAREER_ICON.graduation).Icon;
-
-export const GROUP_ICON: Record<CareerGroup, LucideIcon> = { ing: Cog, lic: GraduationCap, tsu: Wrench };
 
 // Iconos que van con una carrera según su nombre, para ofrecerlos primero en el panel.
 const SUGGESTED: [RegExp, CareerIcon[]][] = [

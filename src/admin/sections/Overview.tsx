@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, CircleCheck, CircleAlert } from 'lucide-react';
+import { ArrowRight, ChevronDown, CircleCheck, CircleAlert } from 'lucide-react';
 import type { AdminStats } from '../../../shared/admin';
 import { activeSubjects, autoLapsoId, shareDates, withAutoLapso } from '../../../shared/content';
+import { pendingPrereqs } from '../../../shared/enroll';
 import { api, relative } from '../api';
 import type { SectionId } from '../AdminApp';
 import { Greeting } from '../Greeting';
+import { PrereqRow } from '../PrereqRow';
 import { Panel, useDraft } from '../ui';
 
 export default function Overview({
@@ -40,6 +42,8 @@ export default function Overview({
       ))}
     </>
   );
+  const prereqs = pendingPrereqs(draft.careers);
+  const [showPrereqs, setShowPrereqs] = useState(false);
   const sharedEvals = shareDates(draft);
   const noPlanGroups = perCareer(c =>
     activeSubjects(c)
@@ -94,7 +98,7 @@ export default function Overview({
       <Greeting name={name} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Por completar">
-          {todos.length === 0 ? (
+          {todos.length === 0 && prereqs.length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-emerald-800">
               <CircleCheck className="h-4 w-4" aria-hidden="true" /> Todo al día.
             </p>
@@ -116,6 +120,37 @@ export default function Overview({
                   </button>
                 </li>
               ))}
+              {prereqs.length > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrereqs(v => !v)}
+                    aria-expanded={showPrereqs}
+                    className="group flex min-h-12 w-full items-start gap-3 py-3 text-left"
+                  >
+                    <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-ink group-hover:text-brand-800">
+                        {prereqs.length === 1 ? '1 prelación por confirmar' : `${prereqs.length} prelaciones por confirmar`}
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                        Puede que estén bien. Corrige la que no, y en las demás toca «Está bien así».
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`mt-0.5 h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${showPrereqs ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {showPrereqs && (
+                    <ul className="divide-y divide-slate-100 border-t border-slate-100 sm:pl-7">
+                      {prereqs.map(p => (
+                        <PrereqRow key={`${p.career.id}-${p.semIndex}-${p.subject.code}`} place={p} showCareer />
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )}
             </ul>
           )}
         </Panel>

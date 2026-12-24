@@ -189,7 +189,7 @@ export function Dropdown({
         aria-labelledby={labelledBy ? `${labelledBy} ${triggerId}` : undefined}
         className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl bg-white py-2 pl-3 pr-2.5 text-left text-sm ring-1 ring-inset transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${open ? 'ring-2 ring-brand-600' : 'ring-slate-300 hover:ring-slate-400'} ${triggerClassName}`}
       >
-        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-bold text-ink' : 'text-slate-400'}`}>
+        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-bold text-ink' : 'text-slate-500'}`}>
           {selected?.label ?? placeholder}
         </span>
         <ChevronDown

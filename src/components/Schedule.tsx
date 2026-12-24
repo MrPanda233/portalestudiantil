@@ -391,7 +391,7 @@ export function ScheduleView({ today }: { today: string }) {
   const [text, setText] = useState('');
   const careerOptions = [
     { value: ALL, label: careers.length === 2 ? 'Ambas carreras' : 'Todas las carreras' },
-    ...groupCareers(careers).flatMap(g => g.careers.map(c => ({ value: c.id, label: `${c.short} (${c.id})`, group: g.label }))),
+    ...groupCareers(content).flatMap(g => g.careers.map(c => ({ value: c.id, label: `${c.short} (${c.id})`, group: g.label }))),
   ];
   const active = careerOptions.some(o => o.value === filter) ? filter : ALL;
 

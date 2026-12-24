@@ -11,6 +11,7 @@ import {
   Clock,
   GraduationCap,
   Info,
+  ListChecks,
   Mail,
   Megaphone,
   Menu,
@@ -19,13 +20,14 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { careerGroup, currentItems, groupCareers, type Career, type CareerGroup } from '../shared/content';
+import { branchList, branchOf, currentItems, groupCareers, type Career } from '../shared/content';
 import { Carousel } from './components/Carousel';
 import { CareerMenu } from './components/CareerMenu';
 import { CareerView } from './components/CareerView';
 import { Drawer, DrawerGroup, DrawerItem } from './components/Drawer';
-import { careerIcon, GROUP_ICON } from './lib/icons';
+import { careerIcon } from './lib/icons';
 import { Ahead, hasAhead } from './components/Ahead';
+import { Enroll } from './components/Enroll';
 import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
 import { News, useNews } from './components/News';
@@ -35,12 +37,20 @@ import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
 
-type FixedTab = 'cronograma' | 'adelantar' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
+type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
 // Una carrera se abre como #carrera-281.
 type Tab = FixedTab | `carrera-${string}`;
 
-const TABS: { id: FixedTab; label: string; short: string; toast: string; Icon: LucideIcon }[] = [
+const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: string; Icon: LucideIcon }[] = [
   { id: 'cronograma', label: 'Cronograma general', short: 'Cronograma', toast: 'Cronograma general', Icon: CalendarDays },
+  {
+    id: 'inscribir',
+    label: '¿Qué puedo inscribir?',
+    bar: 'Qué inscribir',
+    short: 'Inscribir',
+    toast: 'Qué puedo inscribir',
+    Icon: ListChecks,
+  },
   { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen },
   { id: 'novedades', label: 'Novedades', short: 'Novedades', toast: 'Novedades', Icon: Megaphone },
   { id: 'asesores', label: 'Asesores', short: 'Asesores', toast: 'Directorio de asesores', Icon: Users },
@@ -153,20 +163,21 @@ export default function App() {
     const nav = navRef.current;
     if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop });
   };
-  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada.
-  const infoTabs = TABS.slice(1).filter(t => t.id !== 'adelantar' || hasAhead(careers));
+  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada, y "Qué inscribir" si no se ocultó en el panel.
+  const enrollOn = !content.enroll?.hidden;
+  const infoTabs = TABS.slice(1).filter(t => (t.id === 'adelantar' ? hasAhead(careers) : t.id === 'inscribir' ? enrollOn : true));
   const selectTab = (tab: (typeof TABS)[number]) => goTo(tab.id, 'Pestaña seleccionada', tab.toast);
   const selectCareer = (career: Career) => goTo(`carrera-${career.id}`, 'Carrera seleccionada', `${career.name} (${career.id})`);
 
   // Si la carrera del enlace no existe (o se borró), se muestra el cronograma general.
   const careerId = careerTabId(activeTab);
   const openCareer = careerId ? api.career(careerId) : undefined;
-  const shownTab: Tab = careerId && !openCareer ? 'cronograma' : activeTab;
+  const shownTab: Tab = (careerId && !openCareer) || (activeTab === 'inscribir' && !enrollOn) ? 'cronograma' : activeTab;
 
-  const groups = groupCareers(careers);
+  const groups = groupCareers(content);
   // En el menú del teléfono, el grupo abierto. Al abrir una carrera queda el suyo.
-  const [openGroup, setOpenGroup] = useState<CareerGroup | null>(null);
-  const openCareerGroup = openCareer ? careerGroup(openCareer) : null;
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const openCareerGroup = openCareer ? branchOf(openCareer, branchList(content)) : null;
   useEffect(() => setOpenGroup(openCareerGroup), [openCareerGroup]);
 
   const slides = currentItems(content.slides, today);
@@ -211,9 +222,9 @@ export default function App() {
         aria-current={active ? 'page' : undefined}
         className={`relative flex min-h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-1 py-3 text-sm font-bold transition-colors sm:px-3 ${active ? 'text-brand-800' : 'text-slate-500 hover:text-slate-900'}`}
       >
-        <Icon className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-        <span className="lg:hidden">{tab.short}</span>
-        <span className="hidden lg:inline">{tab.label}</span>
+        <Icon className="hidden h-4 w-4 shrink-0 xl:block" aria-hidden="true" />
+        <span className="xl:hidden">{tab.short}</span>
+        <span className="hidden xl:inline">{tab.bar ?? tab.label}</span>
         {tab.id === 'novedades' && news.unread > 0 && !active && (
           <span
             key={news.unread}
@@ -331,10 +342,10 @@ export default function App() {
               </div>
               <div
                 data-scroll-x
-                className="scrollbar-none mx-auto hidden max-w-6xl justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center-safe xl:gap-2 sm:px-4 sm:[mask-image:none]"
+                className="scrollbar-none mx-auto hidden max-w-[86rem] justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center-safe xl:gap-2 sm:px-4 sm:[mask-image:none]"
               >
                 {renderTab(TABS[0])}
-                <CareerMenu careers={careers} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
+                <CareerMenu content={content} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
                 {infoTabs.map(renderTab)}
               </div>
             </nav>
@@ -367,7 +378,7 @@ export default function App() {
               <DrawerGroup title="Carreras">
                 {groups.map(g => {
                   const isOpen = groups.length === 1 || openGroup === g.id;
-                  const GroupIcon = GROUP_ICON[g.id];
+                  const GroupIcon = careerIcon(g.icon);
                   return (
                     <div key={g.id}>
                       {groups.length > 1 && (
@@ -428,7 +439,8 @@ export default function App() {
             <main className="mx-auto box-border w-full max-w-6xl px-4 py-6 sm:px-6 md:py-8">
               <AnimatePresence mode="wait" initial={false}>
                 <m.div
-                  key={shownTab}
+                  // Va con la pestaña pedida: si el panel oculta la que está abierta, cambia el contenido sin animar la salida.
+                  key={activeTab}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
@@ -441,6 +453,7 @@ export default function App() {
                     </>
                   )}
                   {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
+                  {shownTab === 'inscribir' && <Enroll />}
                   {shownTab === 'adelantar' && <Ahead today={today} />}
                   {shownTab === 'novedades' && <News news={news} today={today} />}
                   {shownTab === 'asesores' && <Directory />}

@@ -1,8 +1,21 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { CalendarClock, CalendarDays, Download, Eye, FolderDown, Globe, GraduationCap, Info, Link2, NotebookPen } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarDays,
+  Download,
+  Eye,
+  FolderDown,
+  Globe,
+  GraduationCap,
+  Info,
+  Link2,
+  ListChecks,
+  NotebookPen,
+} from 'lucide-react';
 import { planDownloadUrl, planViewUrl, worksToPublish, type Career, type Subject } from '../../shared/content';
 import { NO_ADVISOR, useContent } from '../content/ContentContext';
+import { rememberCareer } from '../lib/enrollStore';
 import { NextAlert, ScheduleList } from './Schedule';
 import { Chips, CopyButton, EASE_OUT, EmailLink, SectionHeading, SubjectTag, useUi } from './ui';
 
@@ -141,8 +154,17 @@ export function CareerView({ career, today }: { career: Career; today: string })
               {career.totalUC} U.C. en total. Máximo {career.maxUC} U.C. por semestre.
             </p>
           </div>
-          {career.plansFolder && (
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
+            {!content.enroll?.hidden && (
+              <a
+                href="#inscribir"
+                onClick={() => rememberCareer(careerId)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 ring-1 ring-inset ring-blue-200 transition-colors hover:bg-blue-50"
+              >
+                <ListChecks className="h-4 w-4" aria-hidden="true" /> ¿Qué puedo inscribir?
+              </a>
+            )}
+            {career.plansFolder && (
               <a
                 href={career.plansFolder}
                 target="_blank"
@@ -151,8 +173,8 @@ export function CareerView({ career, today }: { career: Career; today: string })
               >
                 <FolderDown className="h-4 w-4" aria-hidden="true" /> Todos los planes
               </a>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
 

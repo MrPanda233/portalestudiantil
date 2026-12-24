@@ -12,6 +12,7 @@ import {
   History,
   LayoutDashboard,
   Link2,
+  ListChecks,
   Loader2,
   LogOut,
   Megaphone,
@@ -42,6 +43,7 @@ const Careers = lazyPage(() => import('./sections/Careers'));
 const Schedule = lazyPage(() => import('./sections/Schedule'));
 const People = lazyPage(() => import('./sections/People'));
 const Links = lazyPage(() => import('./sections/Links'));
+const Enroll = lazyPage(() => import('./sections/Enroll'));
 const Front = lazyPage(() => import('./sections/Front'));
 const HelpEditor = lazyPage(() => import('./sections/HelpEditor'));
 const News = lazyPage(() => import('./sections/News'));
@@ -57,6 +59,7 @@ export type SectionId =
   | 'asesores'
   | 'enlaces'
   | 'portada'
+  | 'inscribir'
   | 'ayuda'
   | 'novedades'
   | 'comentarios'
@@ -71,6 +74,7 @@ const SECTIONS: { id: SectionId; label: string; Icon: LucideIcon; group: '' | 'C
   { id: 'general', label: 'Datos generales', Icon: Settings2, group: 'Contenido' },
   { id: 'carreras', label: 'Carreras y asignaturas', Icon: GraduationCap, group: 'Contenido' },
   { id: 'cronograma', label: 'Cronograma', Icon: CalendarDays, group: 'Contenido' },
+  { id: 'inscribir', label: 'Qué puedo inscribir', Icon: ListChecks, group: 'Contenido' },
   { id: 'asesores', label: 'Asesores', Icon: Users, group: 'Contenido' },
   { id: 'enlaces', label: 'Enlaces', Icon: Link2, group: 'Contenido' },
   { id: 'portada', label: 'Cinta y carrusel', Icon: GalleryHorizontalEnd, group: 'Contenido' },
@@ -682,6 +686,7 @@ function Dashboard({ user, onOut, note }: { user: AdminUser; onOut: (reason?: st
                       {section === 'cronograma' && <Schedule />}
                       {section === 'asesores' && <People />}
                       {section === 'enlaces' && <Links />}
+                      {section === 'inscribir' && <Enroll />}
                       {section === 'portada' && <Front />}
                       {section === 'ayuda' && <HelpEditor />}
                       {section === 'novedades' && <News onError={handleError} />}

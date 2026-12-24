@@ -90,14 +90,18 @@ export const CAREER_ICONS = [
 ] as const;
 export type CareerIcon = (typeof CAREER_ICONS)[number];
 
-// Grupos del menú de carreras.
-export const CAREER_GROUPS = ['ing', 'lic', 'tsu'] as const;
-export type CareerGroup = (typeof CAREER_GROUPS)[number];
-export const CAREER_GROUP_LABEL: Record<CareerGroup, string> = {
-  ing: 'Ingeniería',
-  lic: 'Licenciatura',
-  tsu: 'Técnico Superior (TSU)',
-};
+// Rama del menú de carreras (Ingeniería, Licenciatura...). Se editan en el panel; estas son las de arranque.
+export interface Branch {
+  id: string;
+  label: string;
+  icon: CareerIcon;
+}
+export const DEFAULT_BRANCHES: Branch[] = [
+  { id: 'ing', label: 'Ingeniería', icon: 'cog' },
+  { id: 'lic', label: 'Licenciatura', icon: 'graduation' },
+  { id: 'tsu', label: 'Técnico Superior (TSU)', icon: 'wrench' },
+];
+export const BRANCHES_MAX = 12;
 
 export const FEATURED_ICONS = ['laptop', 'book', 'globe', 'file', 'calendar', 'video'] as const;
 export type FeaturedIcon = (typeof FEATURED_ICONS)[number];
@@ -126,6 +130,7 @@ export interface Subject {
   name: string;
   uc: number;
   prereq?: string;
+  prereqOk?: boolean; // el admin confirmó la prelación aunque parezca rara: no se vuelve a avisar
   // Asesor del Centro Local o, si ese lapso no se publicó, alguien de nivel central. Vacío = sin asesor publicado.
   advisor?: string;
   central?: string; // id de un corrector de nivel central
@@ -150,7 +155,7 @@ export interface Career {
   name: string;
   short: string;
   icon: CareerIcon;
-  group?: CareerGroup; // sin elegir, sale del nombre
+  group?: string; // id de su rama; sin elegir, sale del nombre
   totalUC: number;
   maxUC: number;
   plansFolder?: string;
@@ -250,6 +255,7 @@ export interface SiteContent {
   };
   colors: Record<string, ColorName>;
   careers: Career[];
+  branches?: Branch[]; // ramas del menú, en orden; sin ellas valen las de arranque
   advisors: Person[];
   central: Person[];
   evaluations: Evaluation[];
@@ -261,6 +267,17 @@ export interface SiteContent {
   // Portada. Si faltan o están vacíos, no se muestra nada.
   strip?: { items: StripItem[]; speed?: StripSpeed; hidden?: boolean };
   slides?: { items: Slide[]; hidden?: boolean };
+  enroll?: EnrollSettings;
+}
+
+// Sección "¿Qué puedo inscribir?". Todo es opcional: sin nada guardado sale con los textos de arranque.
+export interface EnrollSettings {
+  hidden?: boolean;
+  intro?: string;
+  note?: string;
+  link?: { label: string; url: string };
+  free?: string[]; // códigos que no cuentan para el máximo de U.C.; sin elegir, los de Extensión y Egreso
+  closed?: string[]; // códigos que no se ofrecen en el lapso
 }
 
 // Ayudas que usan la web y el panel
@@ -287,15 +304,18 @@ export const worksToPublish = (s: Pick<Subject, 'pubTp' | 'pubTsp'>) => {
   return { count: names.length, text: spanishList(names) };
 };
 
-// Grupo de una carrera: el elegido en el panel o el que dice su nombre. Las que no dicen nada son licenciaturas.
-export const groupFromName = (name: string): CareerGroup =>
-  /^\s*(t\.?s\.?u\b|t[eé]cnico)/i.test(name) ? 'tsu' : /^\s*ing/i.test(name) ? 'ing' : 'lic';
-export const careerGroup = (c: Pick<Career, 'group' | 'name'>): CareerGroup => c.group ?? groupFromName(c.name);
+// Rama de una carrera: la elegida en el panel o la que dice su nombre. Si esa rama ya no existe, la primera.
+export const branchList = (content: { branches?: Branch[] }) => (content.branches?.length ? content.branches : DEFAULT_BRANCHES);
+const branchFromName = (name: string) => (/^\s*(t\.?s\.?u\b|t[eé]cnico)/i.test(name) ? 'tsu' : /^\s*ing/i.test(name) ? 'ing' : 'lic');
+export const branchOf = (c: Pick<Career, 'group' | 'name'>, branches: Branch[]): string =>
+  [c.group, branchFromName(c.name)].find(id => branches.some(b => b.id === id)) ?? branches[0].id;
 
-export const groupCareers = (careers: Career[]) =>
-  CAREER_GROUPS.map(id => ({ id, label: CAREER_GROUP_LABEL[id], careers: careers.filter(c => careerGroup(c) === id) })).filter(
-    g => g.careers.length > 0,
-  );
+export const groupCareers = (content: { careers: Career[]; branches?: Branch[] }) => {
+  const branches = branchList(content);
+  return branches
+    .map(b => ({ ...b, careers: content.careers.filter(c => branchOf(c, branches) === b.id) }))
+    .filter(g => g.careers.length > 0);
+};
 
 // Lo de la portada que toca mostrar hoy.
 export const currentItems = <T extends { until?: string }>(block: { items: T[]; hidden?: boolean } | undefined, today: string): T[] =>
@@ -548,6 +568,7 @@ function subject(value: unknown, path: string): Subject {
   if (typeof o.advisor === 'string' && o.advisor.trim()) s.advisor = pattern(o.advisor, `${path} asesor`, ID, 'elige un asesor');
   const prereq = optText(o.prereq, `${path} requisito`, 80);
   if (prereq) s.prereq = prereq;
+  if (prereq && o.prereqOk === true) s.prereqOk = true;
   const central = optText(o.central, `${path} corrector central`, 40);
   if (central) s.central = central;
   const plan = optText(o.plan, `${path} plan de curso`, 300);
@@ -604,10 +625,45 @@ function career(value: unknown, path: string): Career {
   };
   const folder = url(o.plansFolder, `${path} carpeta de planes`, true);
   if (folder) c.plansFolder = folder;
-  if (o.group) c.group = oneOf(o.group, `${path} grupo`, CAREER_GROUPS);
+  if (o.group) c.group = pattern(o.group, `${path} rama`, ID, ID_HINT);
   unique(c.semesters, s => s.id, `${path} semestres`, 'El semestre');
   if (!c.semesters.some(s => s.id === c.activeSemester)) bad(`${path} semestre en curso`, 'elige un semestre que exista');
   return c;
+}
+
+function branch(value: unknown, path: string): Branch {
+  const o = obj(value, path);
+  return {
+    id: pattern(o.id, `${path} identificador`, ID, ID_HINT),
+    label: text(o.label, `${path} nombre`, 40),
+    icon: oneOf(o.icon, `${path} icono`, CAREER_ICONS),
+  };
+}
+
+function enrollSettings(value: unknown): EnrollSettings {
+  const o = obj(value, 'Qué puedo inscribir');
+  const e: EnrollSettings = {};
+  if (o.hidden === true) e.hidden = true;
+  const intro = optText(o.intro, 'Qué puedo inscribir, texto de entrada', 300, true);
+  if (intro) e.intro = intro;
+  const note = optText(o.note, 'Qué puedo inscribir, aviso', 400, true);
+  if (note) e.note = note;
+  if (o.link !== undefined) {
+    const l = obj(o.link, 'Qué puedo inscribir, botón');
+    e.link = {
+      label: text(l.label, 'Qué puedo inscribir, texto del botón', 40),
+      url: url(l.url, 'Qué puedo inscribir, enlace del botón') as string,
+    };
+  }
+  const codes = (v: unknown, what: string) => [
+    ...new Set(list(v, `Qué puedo inscribir, ${what}`, 120, (c, at) => pattern(c, at, CODE, 'un código tiene solo números y letras'))),
+  ];
+  if (o.free !== undefined) e.free = codes(o.free, 'códigos que no cuentan para el máximo').sort(byCode);
+  if (o.closed !== undefined) {
+    const closed = codes(o.closed, 'códigos que no se ofrecen').sort(byCode);
+    if (closed.length) e.closed = closed;
+  }
+  return e;
 }
 
 function lapsoRange(value: unknown, path: string): LapsoRange {
@@ -786,6 +842,15 @@ export function validateContent(value: unknown): SiteContent {
       items: list(slides.items, 'Carrusel, imagen', SLIDES_MAX, slide),
       ...(slides.hidden === true ? { hidden: true } : {}),
     };
+  }
+
+  if (o.branches !== undefined) {
+    content.branches = list(o.branches, 'Ramas de carreras', BRANCHES_MAX, branch, 1);
+    unique(content.branches, b => b.id, 'Ramas de carreras', 'La rama');
+  }
+  if (o.enroll !== undefined) {
+    const enroll = enrollSettings(o.enroll);
+    if (Object.keys(enroll).length) content.enroll = enroll;
   }
 
   const codes = Object.keys(colorsIn);

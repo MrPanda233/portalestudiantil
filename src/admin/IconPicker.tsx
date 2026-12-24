@@ -1,4 +1,4 @@
-// Icono de una carrera: se eligen viéndolos. Primero los que van con el nombre de la carrera.
+// Icono de una carrera o de una rama: se eligen viéndolos. Primero los que van con el nombre.
 import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { CAREER_ICONS, type CareerIcon } from '../../shared/content';
@@ -19,7 +19,7 @@ export function IconPicker({
   const listId = useId();
   const suggested = suggestedIcons(name);
   const groups: [string, CareerIcon[]][] = [
-    ...(suggested.length ? ([['Van con esta carrera', suggested]] as [string, CareerIcon[]][]) : []),
+    ...(suggested.length ? ([['Van con el nombre', suggested]] as [string, CareerIcon[]][]) : []),
     [suggested.length ? 'Los demás' : 'Todos', CAREER_ICONS.filter(i => !suggested.includes(i))],
   ];
   const { Icon: Current, label } = CAREER_ICON[value];

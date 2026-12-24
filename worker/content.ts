@@ -12,6 +12,8 @@ const SECTION_NAMES: Partial<Record<keyof SiteContent, string>> = {
   site: 'datos generales',
   colors: 'colores',
   careers: 'carreras',
+  branches: 'ramas de carreras',
+  enroll: 'qué puedo inscribir',
   advisors: 'asesores',
   central: 'correctores',
   evaluations: 'cronograma',
