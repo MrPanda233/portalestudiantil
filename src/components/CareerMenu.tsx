@@ -1,11 +1,12 @@
 // Menú "Carreras" de la barra de pestañas. A la izquierda los grupos (Ingeniería, Licenciatura, TSU) y al lado
 // las carreras del grupo marcado. Con un solo grupo se muestra directamente la lista.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { Check, ChevronDown, ChevronRight, GraduationCap } from 'lucide-react';
 import { branchList, branchOf, groupCareers, type Career, type SiteContent } from '../../shared/content';
 import { careerIcon } from '../lib/icons';
+import { MENU_MOTION, MENU_PANEL, useNavMenu } from '../lib/useNavMenu';
 
 const LIST_WIDTH = 340;
 const GROUPS_WIDTH = 224;
@@ -23,10 +24,6 @@ export function CareerMenu({
   onSelect: (career: Career) => void;
   underline: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0, width: LIST_WIDTH });
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const hover = useRef(0);
   const active = content.careers.find(c => c.id === activeId) ?? null;
   const ActiveIcon = active ? careerIcon(active.icon) : GraduationCap;
@@ -36,45 +33,16 @@ export function CareerMenu({
   const group = groups.find(g => g.id === groupId) ?? groups[0];
   const split = groups.length > 1;
 
-  // El menú va con posición fija: así no lo recorta la barra, que se desliza de lado.
-  const place = useCallback(() => {
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.min(split ? GROUPS_WIDTH + LIST_WIDTH : LIST_WIDTH, window.innerWidth - 16);
-    const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
-    setPos({ top: rect.bottom + 6, left, width });
-  }, [split]);
-
-  useLayoutEffect(() => {
-    if (open) place();
-  }, [open, place]);
+  const { open, setOpen, pos, buttonRef, menuRef, closeToButton } = useNavMenu(
+    split ? GROUPS_WIDTH + LIST_WIDTH : LIST_WIDTH,
+    '[role="menuitemradio"][aria-checked="true"]',
+  );
+  useEffect(() => () => window.clearTimeout(hover.current), [open]);
 
   const show = () => {
     if (active) setGroupId(branchOf(active, branchList(content)));
     setOpen(true);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const first =
-      menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ??
-      menuRef.current?.querySelector<HTMLButtonElement>('button');
-    first?.focus();
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpen(false);
-    };
-    const onMove = () => setOpen(false);
-    document.addEventListener('pointerdown', onDown);
-    window.addEventListener('resize', onMove);
-    window.addEventListener('scroll', place, { passive: true });
-    return () => {
-      window.clearTimeout(hover.current);
-      document.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('resize', onMove);
-      window.removeEventListener('scroll', place);
-    };
-  }, [open, place]);
 
   // Arriba y abajo se mueven dentro de la columna; derecha e izquierda pasan de una a otra.
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -95,10 +63,7 @@ export function CareerMenu({
       ArrowUp: () => go(index - 1),
       Home: () => go(0),
       End: () => go(items.length - 1),
-      Escape: () => {
-        setOpen(false);
-        buttonRef.current?.focus();
-      },
+      Escape: closeToButton,
       ...(split && inGroups ? { ArrowRight: () => jump('careers', 'button') } : {}),
       ...(split && !inGroups ? { ArrowLeft: () => jump('groups', '[aria-expanded="true"]') } : {}),
     };
@@ -127,11 +92,11 @@ export function CareerMenu({
         data-active-tab={active ? '' : undefined}
         className={`relative flex min-h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-1 py-3 text-sm font-bold transition-colors sm:px-3 ${active || open ? 'text-brand-800' : 'text-slate-500 hover:text-slate-900'}`}
       >
-        <ActiveIcon className="hidden h-4 w-4 shrink-0 xl:block" aria-hidden="true" />
+        <ActiveIcon className="hidden h-4 w-4 shrink-0 lg:block" aria-hidden="true" />
         {active ? (
           <>
-            <span className="xl:hidden">{active.id}</span>
-            <span className="hidden max-w-[11rem] truncate xl:inline">
+            <span className="lg:hidden">{active.id}</span>
+            <span className="hidden max-w-[11rem] truncate lg:inline">
               {active.short} ({active.id})
             </span>
           </>
@@ -153,12 +118,9 @@ export function CareerMenu({
               role="menu"
               aria-label="Carreras"
               onKeyDown={onMenuKey}
-              initial={{ opacity: 0, y: -4, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1 } }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              {...MENU_MOTION}
               style={{ top: pos.top, left: pos.left, width: pos.width, transformOrigin: 'top left' }}
-              className="fixed z-50 flex max-h-[min(70vh,30rem)] overflow-hidden rounded-2xl bg-white shadow-[0_2px_6px_rgba(15,34,58,0.08),0_18px_40px_-16px_rgba(15,34,58,0.35)] ring-1 ring-slate-200"
+              className={`${MENU_PANEL} flex max-h-[min(70vh,30rem)]`}
             >
               {split && (
                 <div

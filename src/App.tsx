@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { lazyPage } from './lib/lazy';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
 import {
+  Backpack,
   BookOpen,
   CalendarClock,
   CalendarDays,
@@ -9,6 +10,7 @@ import {
   ChevronDown,
   CircleHelp,
   Clock,
+  Ellipsis,
   GraduationCap,
   Info,
   ListChecks,
@@ -30,6 +32,7 @@ import { Ahead, hasAhead } from './components/Ahead';
 import { Enroll } from './components/Enroll';
 import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
+import { TabMenu } from './components/TabMenu';
 import { News, useNews } from './components/News';
 import { ScheduleView } from './components/Schedule';
 import { Strip } from './components/Strip';
@@ -41,7 +44,10 @@ type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'novedades' | 'asesor
 // Una carrera se abre como #carrera-281.
 type Tab = FixedTab | `carrera-${string}`;
 
-const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: string; Icon: LucideIcon }[] = [
+// En la barra de computadora, las secciones con `group` van dentro de ese menú. Una sección nueva entra en uno de los dos.
+type TabGroup = 'semestre' | 'mas';
+
+const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: string; Icon: LucideIcon; group?: TabGroup }[] = [
   { id: 'cronograma', label: 'Cronograma general', short: 'Cronograma', toast: 'Cronograma general', Icon: CalendarDays },
   {
     id: 'inscribir',
@@ -50,13 +56,14 @@ const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: s
     short: 'Inscribir',
     toast: 'Qué puedo inscribir',
     Icon: ListChecks,
+    group: 'semestre',
   },
-  { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen },
+  { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen, group: 'semestre' },
   { id: 'novedades', label: 'Novedades', short: 'Novedades', toast: 'Novedades', Icon: Megaphone },
   { id: 'asesores', label: 'Asesores', short: 'Asesores', toast: 'Directorio de asesores', Icon: Users },
-  { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp },
-  { id: 'enlaces', label: 'Enlaces', short: 'Enlaces', toast: 'Enlaces oficiales', Icon: BookOpen },
-  { id: 'comentarios', label: 'Comentarios', short: 'Comentarios', toast: 'Comentarios', Icon: MessagesSquare },
+  { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp, group: 'mas' },
+  { id: 'enlaces', label: 'Enlaces', short: 'Enlaces', toast: 'Enlaces oficiales', Icon: BookOpen, group: 'mas' },
+  { id: 'comentarios', label: 'Comentarios', short: 'Comentarios', toast: 'Comentarios', Icon: MessagesSquare, group: 'mas' },
 ];
 
 const tabFromHash = (): Tab => {
@@ -212,6 +219,13 @@ export default function App() {
   const CurrentIcon = openCareer ? careerIcon(openCareer.icon) : (currentFixed?.Icon ?? CalendarDays);
   const currentLabel = openCareer ? `${openCareer.short} (${openCareer.id})` : (currentFixed?.label ?? 'Cronograma general');
 
+  // Con una sola sección visible, el grupo sobra y la sección va suelta.
+  const renderGroup = (group: TabGroup, label: string, Icon: LucideIcon) => {
+    const items = infoTabs.filter(t => t.group === group);
+    if (items.length < 2) return items.map(renderTab);
+    return <TabMenu label={label} Icon={Icon} items={items} activeId={shownTab} onSelect={selectTab} underline={underline} />;
+  };
+
   const renderTab = (tab: (typeof TABS)[number]) => {
     const active = shownTab === tab.id;
     const { Icon } = tab;
@@ -222,9 +236,9 @@ export default function App() {
         aria-current={active ? 'page' : undefined}
         className={`relative flex min-h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-1 py-3 text-sm font-bold transition-colors sm:px-3 ${active ? 'text-brand-800' : 'text-slate-500 hover:text-slate-900'}`}
       >
-        <Icon className="hidden h-4 w-4 shrink-0 xl:block" aria-hidden="true" />
-        <span className="xl:hidden">{tab.short}</span>
-        <span className="hidden xl:inline">{tab.bar ?? tab.label}</span>
+        <Icon className="hidden h-4 w-4 shrink-0 lg:block" aria-hidden="true" />
+        <span className="lg:hidden">{tab.short}</span>
+        <span className="hidden lg:inline">{tab.bar ?? tab.label}</span>
         {tab.id === 'novedades' && news.unread > 0 && !active && (
           <span
             key={news.unread}
@@ -342,11 +356,13 @@ export default function App() {
               </div>
               <div
                 data-scroll-x
-                className="scrollbar-none mx-auto hidden max-w-[86rem] justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center-safe xl:gap-2 sm:px-4 sm:[mask-image:none]"
+                className="scrollbar-none mx-auto hidden max-w-6xl justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center-safe lg:gap-2 sm:px-4 sm:[mask-image:none]"
               >
                 {renderTab(TABS[0])}
                 <CareerMenu content={content} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
-                {infoTabs.map(renderTab)}
+                {renderGroup('semestre', 'Mi semestre', Backpack)}
+                {infoTabs.filter(t => !t.group).map(renderTab)}
+                {renderGroup('mas', 'Más', Ellipsis)}
               </div>
             </nav>
 
