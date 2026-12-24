@@ -59,7 +59,7 @@ function CheckRow({
   code: string;
   advisor?: string;
   name: string;
-  detail: string;
+  detail: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
@@ -68,7 +68,7 @@ function CheckRow({
   return (
     <li>
       <label
-        className={`flex min-h-12 items-start gap-3 px-4 py-2.5 transition-colors ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-blue-50/60'} ${checked ? 'bg-blue-50/70' : ''}`}
+        className={`flex min-h-12 items-start gap-3 px-4 py-2.5 transition-colors ${disabled ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer hover:bg-blue-50/60'} ${checked ? 'bg-blue-50/70' : ''}`}
       >
         <input
           type="checkbox"
@@ -105,6 +105,16 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
   const load = pick.reduce((sum, c) => sum + (free.has(c) ? 0 : entries.get(c)!.subject.uc), 0);
   const extra = pick.filter(c => free.has(c)).length;
   const over = career.maxUC > 0 ? Math.max(0, load - career.maxUC) : 0;
+
+  // Lo que queda del máximo decide cuáles se pueden seguir marcando.
+  const left = career.maxUC > 0 ? Math.max(0, career.maxUC - load) : Infinity;
+  const rest = now.open.filter(o => canPick.has(o.subject.code) && !pick.includes(o.subject.code) && !free.has(o.subject.code));
+  const full = new Set(rest.filter(o => o.subject.uc > left).map(o => o.subject.code));
+  const last = new Set(pick.length > 0 ? rest.filter(o => o.subject.uc > 0 && o.subject.uc === left).map(o => o.subject.code) : []);
+  const room =
+    left === 0
+      ? 'Ya completaste el máximo.'
+      : `Te ${left === 1 ? 'queda' : 'quedan'} ${left} U.C.${full.size > 0 && full.size === rest.length ? ' y ninguna otra cabe.' : ''}`;
 
   const pickKey = pick.join(' ');
   const next = useMemo(() => {
@@ -368,6 +378,9 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> Te pasas por {over} U.C. Quita alguna.
                   </p>
                 )}
+                {pick.length > 0 && !over && career.maxUC > 0 && (
+                  <p className={`mt-0.5 text-sm tabular-nums ${left === 0 ? 'text-emerald-800' : 'text-slate-600'}`}>{room}</p>
+                )}
                 {extra > 0 && !over && (
                   <p className="mt-0.5 text-xs text-slate-600">
                     {extra === 1 ? 'Una no cuenta' : `${extra} no cuentan`} para el máximo (Inglés, Extensión o Servicio Comunitario).
@@ -395,9 +408,16 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
                     code={o.subject.code}
                     advisor={o.subject.advisor}
                     name={o.subject.name}
-                    detail={`${o.semester}${o.subject.uc ? `, ${o.subject.uc} U.C.` : ''}`}
+                    detail={
+                      <>
+                        {o.semester}
+                        {o.subject.uc ? `, ${o.subject.uc} U.C.` : ''}
+                        {full.has(o.subject.code) && ' · no cabe'}
+                        {last.has(o.subject.code) && <span className="font-bold text-emerald-800"> · con esta completas</span>}
+                      </>
+                    }
                     checked={pick.includes(o.subject.code)}
-                    disabled={closed.has(o.subject.code)}
+                    disabled={closed.has(o.subject.code) || full.has(o.subject.code)}
                     onChange={on => setPick(o.subject.code, on)}
                   >
                     {optionNotes(o)}
