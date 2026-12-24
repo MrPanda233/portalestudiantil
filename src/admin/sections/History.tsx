@@ -71,7 +71,10 @@ export default function History({
 
   return (
     <>
-      <SectionTitle title="Historial" description="Cada guardado deja una versión. Restaurar una vieja también se puede deshacer." />
+      <SectionTitle
+        title="Historial"
+        description="Cada vez que guardas queda una versión. Si vuelves a una vieja, la de ahora no se pierde."
+      />
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel title="Versiones del contenido">
           {!history ? (
@@ -119,7 +122,7 @@ export default function History({
           )}
         </Panel>
 
-        <Panel title="Actividad" description="Del más reciente al más viejo.">
+        <Panel title="Actividad">
           {!activity ? (
             <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
           ) : activity.length === 0 ? (

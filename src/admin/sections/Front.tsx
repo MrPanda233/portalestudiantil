@@ -50,7 +50,7 @@ function StripPanel({ today }: { today: string }) {
   return (
     <Panel
       title="Cinta de avisos"
-      description="Corre bajo el menú, en todas las secciones. Frases cortas: se leen de paso."
+      description="Sale debajo del menú en todas las secciones. Mejor con frases cortas."
       actions={
         <Button
           Icon={Plus}
@@ -62,7 +62,7 @@ function StripPanel({ today }: { today: string }) {
       }
     >
       {items.length === 0 ? (
-        <Empty>Sin avisos: la cinta no sale en el sitio.</Empty>
+        <Empty>No hay avisos. La cinta no se muestra.</Empty>
       ) : (
         <>
           {ready.length > 0 && (
@@ -78,7 +78,6 @@ function StripPanel({ today }: { today: string }) {
                   className="sm:col-span-4"
                   value={item.text}
                   maxLength={160}
-                  placeholder="Inscripciones abiertas hasta el viernes"
                   onChange={v => update(d => void (stripOf(d).items[i].text = v))}
                 />
                 <Select
@@ -133,7 +132,7 @@ function StripPanel({ today }: { today: string }) {
             </div>
             <Check
               label="Ocultar la cinta"
-              hint="Los avisos quedan guardados aquí."
+              hint="Los avisos no se borran."
               checked={Boolean(draft.strip?.hidden)}
               onChange={v => update(d => put(stripOf(d), 'hidden', v || ''))}
             />
@@ -172,7 +171,7 @@ function SlidesPanel({ today }: { today: string }) {
   return (
     <Panel
       title="Carrusel"
-      description={`Imágenes que pasan solas al inicio del cronograma general. Hasta ${SLIDES_MAX}; las anchas se ven mejor en computadora.`}
+      description={`Sale al inicio del cronograma general. Máximo ${SLIDES_MAX} imágenes, mejor si son horizontales.`}
       actions={
         <Button Icon={ImagePlus} busy={uploading > 0} disabled={room <= 0} onClick={() => input.current?.click()}>
           {uploading > 0 ? 'Subiendo' : 'Agregar imágenes'}
@@ -194,7 +193,7 @@ function SlidesPanel({ today }: { today: string }) {
         }}
       />
       {items.length === 0 && uploading === 0 ? (
-        <Empty>Sin imágenes: el carrusel no sale en el sitio.</Empty>
+        <Empty>No hay imágenes. El carrusel no se muestra.</Empty>
       ) : (
         <>
           {ready.length > 0 && <Carousel slides={ready} />}
@@ -212,8 +211,7 @@ function SlidesPanel({ today }: { today: string }) {
                     className="sm:col-span-6"
                     value={s.alt}
                     maxLength={200}
-                    placeholder="Afiche de la jornada de inscripción, 15 de enero"
-                    hint={s.alt.trim() ? undefined : 'Hace falta para guardar. La escucha quien no puede ver la imagen.'}
+                    hint={s.alt.trim() ? undefined : 'Sin esto no deja guardar.'}
                     onChange={v => update(d => void (slidesOf(d).items[i].alt = v))}
                   />
                   <Text
@@ -253,7 +251,7 @@ function SlidesPanel({ today }: { today: string }) {
           <div className="border-t border-slate-100 pt-2">
             <Check
               label="Ocultar el carrusel"
-              hint="Las imágenes quedan guardadas aquí."
+              hint="Las imágenes no se borran."
               checked={Boolean(draft.slides?.hidden)}
               onChange={v => update(d => put(slidesOf(d), 'hidden', v || ''))}
             />
@@ -268,10 +266,7 @@ export default function Front() {
   const today = caracasToday();
   return (
     <>
-      <SectionTitle
-        title="Cinta y carrusel"
-        description="Lo que se mueve en la portada. Si están vacíos, el sitio se ve igual que siempre."
-      />
+      <SectionTitle title="Cinta y carrusel" />
       <div className="space-y-5">
         <StripPanel today={today} />
         <SlidesPanel today={today} />

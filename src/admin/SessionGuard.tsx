@@ -106,11 +106,11 @@ export function SessionGuard({ onExpired }: { onExpired: (reason: string) => voi
           </h2>
         </div>
         <p id="sesion-texto" className="mb-4 text-sm leading-relaxed text-slate-700">
-          Por seguridad, la sesión se cierra en{' '}
+          La sesión se cierra en{' '}
           <strong className="tabular-nums text-ink">
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
           </strong>{' '}
-          por no usar el panel. Los cambios sin guardar se conservan en este navegador.
+          porque llevas rato sin usar el panel. Lo que no guardaste queda en este navegador.
         </p>
         <Button ref={keepButton} tone="primary" className="w-full" onClick={keep}>
           Seguir conectado

@@ -478,7 +478,6 @@ export function News({ news, today }: { news: NewsState; today: string }) {
           <h2 id="novedades-titulo" className="text-lg font-extrabold tracking-tight text-ink">
             Novedades
           </h2>
-          <p className="text-sm text-slate-600">Avisos y novedades para los estudiantes. Lo más reciente va primero.</p>
         </div>
       </div>
 
@@ -507,7 +506,6 @@ export function News({ news, today }: { news: NewsState; today: string }) {
         <div className="rounded-2xl bg-white px-6 py-10 text-center ring-1 ring-slate-200">
           <Megaphone className="mx-auto h-8 w-8 text-slate-300" aria-hidden="true" />
           <p className="mt-3 text-sm font-bold text-ink">Todavía no hay novedades.</p>
-          <p className="mt-1 text-sm text-slate-600">Cuando el Centro Local publique un aviso, aparecerá aquí.</p>
         </div>
       )}
 

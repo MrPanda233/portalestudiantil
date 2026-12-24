@@ -18,11 +18,11 @@ export default function Links() {
 
   return (
     <>
-      <SectionTitle title="Enlaces" description="Solo se aceptan enlaces que empiecen por https://." />
+      <SectionTitle title="Enlaces" description="Tienen que empezar por https://." />
       <div className="space-y-5">
         <Panel
           title="Blogs de los asesores"
-          description="Las tarjetas grandes al inicio de la sección Asesores. Máximo 6."
+          description="Salen al inicio de Asesores. Máximo 6."
           actions={
             <Button
               Icon={Plus}
@@ -38,7 +38,7 @@ export default function Links() {
           }
         >
           {draft.featured.length === 0 ? (
-            <Empty>Sin blogs: la sección Asesores empieza por el directorio.</Empty>
+            <Empty>No hay blogs.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
               {draft.featured.map((f, i) => (
@@ -186,7 +186,6 @@ export default function Links() {
                       className="sm:col-span-3"
                       value={item.host}
                       maxLength={80}
-                      placeholder="Diseño Académico UNA (SDA)"
                       onChange={v =>
                         update(d => {
                           d.linkGroups[gi].items[i].host = v;

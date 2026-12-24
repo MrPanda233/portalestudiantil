@@ -38,7 +38,7 @@ function CodeList({ label, hint, codes, onChange }: { label: string; hint: strin
               add();
             }
           }}
-          placeholder="Códigos, por ejemplo 205, 228"
+          placeholder="Códigos separados por coma"
           autoComplete="off"
           className={inputClass}
         />
@@ -86,7 +86,7 @@ function Prereqs() {
   );
   const career = draft.careers[careerIndex];
   return (
-    <Panel title="Prelaciones" description="De aquí sale qué se le abre a cada estudiante. Se guardan en la misma asignatura de Carreras.">
+    <Panel title="Prelaciones" description="Lo que pide cada asignatura. Es lo mismo que está en Carreras.">
       <Segmented
         label="Prelaciones a ver"
         value={view}
@@ -168,7 +168,7 @@ export default function Enroll() {
     <>
       <SectionTitle
         title="¿Qué puedo inscribir?"
-        description="El estudiante marca lo que aprobó y el sitio le dice qué se le abre. Nada de lo que marca llega aquí."
+        description="Lo que marca el estudiante se queda en su equipo, aquí no llega."
         actions={
           !e.hidden && (
             <a
@@ -189,7 +189,7 @@ export default function Enroll() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <CodeList
               label="No se ofrecen en este lapso"
-              hint="Al estudiante le salen, pero no las puede elegir. Vacía la lista cuando cambie el lapso."
+              hint="Se ven, pero no se pueden marcar. Vacía la lista cuando cambie el lapso."
               codes={e.closed ?? []}
               onChange={codes =>
                 update(d => {
@@ -201,9 +201,7 @@ export default function Enroll() {
             <div>
               <CodeList
                 label="No cuentan para el máximo de U.C."
-                hint={
-                  e.free ? 'Lista cambiada a mano.' : 'Sale sola con lo que está en Extensión y Egreso. Si la cambias, queda como la dejes.'
-                }
+                hint={e.free ? 'La cambiaste a mano.' : 'Son las de Extensión y Egreso. Si la cambias, queda como la dejes.'}
                 codes={freeCodes(draft)}
                 onChange={codes => update(d => void (own(d).free = codes))}
               />

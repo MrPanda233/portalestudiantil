@@ -94,7 +94,7 @@ export function PrereqRow({ place, showCareer = false }: { place: PrereqPlace; s
             onChange={setValue}
             maxLength={80}
             placeholder="177"
-            hint={typed ? `El sitio entiende: ${typed}.` : 'Ejemplos: 177; 116 y 177; 811 o 814; 96 UC. Vacío si no pide nada.'}
+            hint={typed ? `Pide ${typed}.` : 'Se escribe así: 177; 116 y 177; 811 o 814; 96 UC. Vacío si no pide nada.'}
           />
           <div className="flex gap-2 sm:pt-6">
             <Button tone="primary" type="submit">

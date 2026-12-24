@@ -18,9 +18,8 @@ import { Button, Check, DeleteButton, Empty, LongText, Panel, SectionTitle, inpu
 
 const FORMAT_HINT = (
   <>
-    Escribe <code className="rounded bg-slate-100 px-1">*así*</code> para negrita. Los enlaces que empiezan por https:// se vuelven tocables
-    solos; para ponerles nombre usa <code className="rounded bg-slate-100 px-1">[texto](https://...)</code>. Un enlace de YouTube o Drive
-    sale como video.
+    Negrita: <code className="rounded bg-slate-100 px-1">*así*</code>. Los enlaces se pegan completos, o con nombre:{' '}
+    <code className="rounded bg-slate-100 px-1">[texto](https://...)</code>. Los de YouTube y Drive salen como video.
   </>
 );
 
@@ -222,7 +221,7 @@ function Composer({
   };
 
   return (
-    <Panel title="Publicar un aviso" description="Sale al momento en la pestaña Novedades.">
+    <Panel title="Publicar un aviso" description="Sale de una vez en Novedades.">
       <form onSubmit={publish} className="space-y-4">
         <LongText
           label="Aviso"
@@ -230,7 +229,7 @@ function Composer({
           onChange={setBody}
           rows={5}
           maxLength={NEWS_MAX}
-          placeholder="Ej.: *Recordatorio:* el TSP de 116 se publica el lunes. Revisa el calendario en https://..."
+          placeholder="Escribe el aviso"
           hint={
             <>
               {FORMAT_HINT}{' '}
@@ -451,7 +450,7 @@ export default function News({ onError }: { onError: (err: unknown) => void }) {
   const all = page ? [...page.pinned, ...page.posts] : [];
   return (
     <>
-      <SectionTitle title="Novedades" description="Publicas texto y fotos y los estudiantes los leen. Se aplica al momento." />
+      <SectionTitle title="Novedades" />
       <div className="space-y-5">
         <Composer pinnedCount={pinnedCount} onPublished={changed} onError={onError} />
         <Panel

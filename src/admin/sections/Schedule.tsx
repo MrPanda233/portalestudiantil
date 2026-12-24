@@ -114,8 +114,7 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
         <legend className="mb-1 text-sm font-bold text-slate-800">Carreras</legend>
         {shared.length > 0 && (
           <p className="mb-1 text-xs leading-relaxed text-slate-600">
-            También sale en {shared.join(', ')}: tienen la {evaluation.code} en su semestre y no tienen fechas propias. Si una carrera
-            necesita otra fecha, cárgale una entrega aparte.
+            También sale en {shared.join(', ')}. Si alguna lleva otra fecha, agrégale su propia entrega.
           </p>
         )}
         <div className="flex flex-wrap gap-x-5">
@@ -136,7 +135,7 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
       <div className="sm:col-span-6">
         <Check
           label="Ocultar en el sitio"
-          hint="No sale en el sitio, pero no se borra."
+          hint="No se borra, queda guardada aquí."
           checked={Boolean(evaluation.hidden)}
           onChange={v =>
             set(e => {
@@ -175,15 +174,11 @@ function PastControls() {
   const isPast = (e: Evaluation) => Boolean(e.date) && (e.kind === 'TSP' ? addDays(e.date, tspDays) : e.date) < today;
   const past = draft.evaluations.filter(isPast);
   return (
-    <Panel
-      className="mb-4"
-      title="Entregas pasadas"
-      description='Las que ya vencieron. En el sitio salen al final, en la lista plegable "Ver entregas pasadas".'
-    >
+    <Panel className="mb-4" title="Entregas pasadas" description='En el sitio salen al final, donde dice "Ver entregas pasadas".'>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Check
           label="Mostrar la lista de entregas pasadas en el sitio"
-          hint="Si la apagas, los estudiantes solo ven lo que viene."
+          hint="Si la quitas, solo se ve lo que viene."
           checked={draft.site.showPast !== false}
           onChange={v =>
             update(d => {
@@ -278,7 +273,7 @@ function CopyLapso() {
     <Panel
       className="mb-4"
       title="Usar las entregas de otro lapso"
-      description="Las copias caen el mismo día de la semana y quedan ocultas hasta que revises su fecha."
+      description="Se copian para el mismo día de la semana y quedan ocultas. Revisa la fecha y muéstralas."
     >
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
         <Select label="Copiar desde" value={from} options={options} onChange={setFrom} />
@@ -348,7 +343,6 @@ export default function Schedule() {
     <>
       <SectionTitle
         title="Cronograma"
-        description="TP, TSP y objetivos de todas las carreras."
         actions={
           <Button tone="primary" Icon={Plus} onClick={add}>
             Agregar entrega
@@ -451,7 +445,7 @@ export default function Schedule() {
           </ul>
         )}
       </Panel>
-      <p className="mt-3 text-xs text-slate-500">Las asignaturas sin entregas salen en el sitio como "aún no están en este cronograma".</p>
+      <p className="mt-3 text-xs text-slate-500">Las que no tienen entregas salen en el sitio como "todavía sin fechas".</p>
     </>
   );
 }

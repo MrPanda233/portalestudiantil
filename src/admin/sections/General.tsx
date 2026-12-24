@@ -64,10 +64,10 @@ function Lapsos() {
     : shownState === 'finalizado'
       ? next
         ? `Finalizado el ${shortDay(shown.end!)}. El sitio pasa solo al ${next.id} el ${shortDay(next.start!)}.`
-        : `Finalizado el ${shortDay(shown.end!)}. Agrega el lapso siguiente con su inicio y el sitio pasará solo.`
+        : `Finalizado el ${shortDay(shown.end!)}. Agrega el lapso que viene con su fecha de inicio.`
       : shown.end
         ? `En curso hasta el ${shortDay(shown.end)}.`
-        : 'En curso. Ponle fecha de cierre para que el sitio sepa cuándo termina.';
+        : 'En curso. Falta la fecha de cierre.';
 
   const edit = (index: number, change: (l: LapsoRange, d: SiteContent) => void) =>
     update(d => {
@@ -89,7 +89,7 @@ function Lapsos() {
   return (
     <Panel
       title="Lapsos"
-      description="Cada entrega va al lapso en el que cae su fecha."
+      description="Cada entrega se va al lapso que le toca por la fecha."
       actions={
         <Button small Icon={Plus} onClick={add}>
           Agregar lapso
@@ -199,7 +199,7 @@ export default function General() {
       : `${draft.careers.length} carreras`;
   return (
     <>
-      <SectionTitle title="Datos generales" description="Textos de la cabecera, el aviso, el pie de página y los datos del lapso." />
+      <SectionTitle title="Datos generales" />
       <div className="space-y-5">
         <Lapsos />
 
@@ -248,7 +248,7 @@ export default function General() {
               }
               maxLength={80}
               placeholder="Lapso {lapso}"
-              hint={`{lapso} se cambia solo por el lapso en curso (hoy ${autoLapsoId(draft)}).`}
+              hint={`Donde pongas {lapso} sale el lapso en curso (hoy ${autoLapsoId(draft)}).`}
             />
             <Text
               label="Renglón de carreras (opcional)"
@@ -262,7 +262,7 @@ export default function General() {
               }
               maxLength={160}
               placeholder={autoLine}
-              hint="Si lo dejas vacío se arma solo con las carreras."
+              hint="Vacío, salen las carreras."
             />
           </div>
         </Panel>
@@ -294,7 +294,7 @@ export default function General() {
                 })
               }
               maxLength={120}
-              hint="Va en copia en cada entrega."
+              hint="Va en copia en todas las entregas."
             />
             <Text
               label="Nombre del contacto de la sede"
@@ -305,7 +305,7 @@ export default function General() {
                 })
               }
               maxLength={80}
-              hint="Primero el cargo y, tras una coma, el lugar."
+              hint="El cargo, una coma y el lugar."
             />
             <LongText
               label="Texto del pie de página"

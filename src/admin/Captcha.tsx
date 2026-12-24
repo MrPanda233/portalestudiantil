@@ -87,7 +87,7 @@ export function Captcha({ round, onChange }: { round: number; onChange: (value: 
         className="mt-2 min-h-11 w-full rounded-xl bg-white px-3 py-2 font-mono text-base uppercase tracking-[0.3em] text-ink ring-1 ring-inset ring-slate-300 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-700 disabled:bg-slate-50"
       />
       <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500">
-        Sin distinguir mayúsculas. Si no se lee bien, cambia la imagen.
+        Da igual mayúsculas o minúsculas. Si no se lee, cambia la imagen.
       </p>
     </div>
   );

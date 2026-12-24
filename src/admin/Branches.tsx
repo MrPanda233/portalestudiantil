@@ -26,7 +26,7 @@ export function Branches() {
   return (
     <Panel
       title="Ramas del menú"
-      description="Así se reparten las carreras en el menú del sitio. Una rama sin carreras no sale."
+      description="Son los grupos de carreras del menú. Si una rama está vacía, no sale."
       actions={
         <Button Icon={Plus} disabled={branches.length >= BRANCHES_MAX} onClick={add}>
           Agregar rama

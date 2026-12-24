@@ -2,9 +2,9 @@
 // según lo que el estudiante ya aprobó. Lo usan el sitio y el panel.
 import { byCode, type Career, type SiteContent, type Subject } from './content';
 
-export const ENROLL_INTRO = 'Marca lo que ya aprobaste y mira qué asignaturas se te abren, según las prelaciones y las U.C. de tu carrera.';
+export const ENROLL_INTRO = 'Marca las que ya aprobaste y te salen las que puedes inscribir.';
 export const ENROLL_NOTE =
-  'Esta cuenta sale de las prelaciones cargadas en el sitio y no reemplaza tu inscripción oficial. Si algo no te cuadra, pregúntale a tu asesor antes de inscribir.';
+  'Esto no es la inscripción oficial, se saca de las prelaciones cargadas aquí. Si algo no te cuadra, pregúntale a tu asesor antes de inscribir.';
 
 // Lo que pide una prelación. `codes`: hay que cumplir todos los grupos, y de cada grupo basta una asignatura.
 export interface Need {

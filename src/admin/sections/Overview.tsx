@@ -134,7 +134,7 @@ export default function Overview({
                         {prereqs.length === 1 ? '1 prelación por confirmar' : `${prereqs.length} prelaciones por confirmar`}
                       </span>
                       <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
-                        Puede que estén bien. Corrige la que no, y en las demás toca «Está bien así».
+                        Corrige la que esté mal. Si está bien, toca «Está bien así».
                       </span>
                     </span>
                     <ChevronDown
@@ -194,16 +194,11 @@ export default function Overview({
               ))}
             </dl>
           </Panel>
-          <Panel title="Cómo funciona">
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-700">
-              <li>Edita en cualquier sección. Nadie ve los cambios todavía.</li>
-              <li>
-                Toca <strong>Guardar cambios</strong> en la barra de abajo. El sitio se actualiza al momento.
-              </li>
-              <li>
-                Cada guardado queda en <strong>Historial</strong> y se puede deshacer.
-              </li>
-            </ol>
+          <Panel title="Para guardar">
+            <p className="text-sm leading-relaxed text-slate-700">
+              Lo que cambies no sale en el sitio hasta que toques <strong>Guardar cambios</strong>. Si algo quedó mal, en{' '}
+              <strong>Historial</strong> vuelves a como estaba.
+            </p>
           </Panel>
         </div>
       </div>

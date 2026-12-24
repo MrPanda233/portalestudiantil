@@ -127,7 +127,7 @@ export default function Account({ onError, onOut }: { onError: (err: unknown) =>
 
         <Panel
           title="Sesiones abiertas"
-          description="Cada sesión dura hasta 8 horas y se cierra tras 30 minutos sin uso."
+          description="Se cierran solas a las 8 horas, o a los 30 minutos sin usar el panel."
           actions={
             sessions && sessions.length > 1 ? (
               <Button small onClick={() => void closeOthers()}>
@@ -194,10 +194,10 @@ export default function Account({ onError, onOut }: { onError: (err: unknown) =>
           </Button>
         </Panel>
 
-        <Panel title="Acceso de este dispositivo" description="En una computadora prestada, quítale el acceso al terminar.">
+        <Panel title="Acceso de este dispositivo" description="Si la computadora no es tuya, quítale el acceso cuando termines.">
           {forgetAsk ? (
             <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-200">
-              <span className="text-sm font-bold text-amber-900">Saldrás y /admin dejará de existir en este navegador.</span>
+              <span className="text-sm font-bold text-amber-900">Se cierra la sesión y /admin ya no abre en este navegador.</span>
               <Button small tone="danger" onClick={() => void forgetDevice()}>
                 Quitar acceso
               </Button>

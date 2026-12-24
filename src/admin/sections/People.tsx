@@ -141,7 +141,7 @@ function CodeEditor({ codes, onChange, onSite }: { codes: string[]; onChange: (c
         />
       </div>
       <p className="mt-1 text-xs leading-relaxed text-slate-500">
-        Puedes pegar la lista completa de la carga académica. En azul, los que ya están en alguna carrera del sitio.
+        Puedes pegar la lista completa. En azul salen las que ya están en el sitio.
       </p>
     </div>
   );
@@ -232,7 +232,6 @@ function PersonRow({
               label="Nombre"
               value={p.name}
               maxLength={100}
-              placeholder="Prof. Nombre Apellido"
               onChange={v =>
                 set(x => {
                   x.name = v;
@@ -256,7 +255,6 @@ function PersonRow({
               inputMode="email"
               value={p.email}
               maxLength={120}
-              placeholder="Déjalo vacío si no está confirmado"
               onChange={v =>
                 set(x => {
                   if (v.trim()) x.email = v.trim();
@@ -279,7 +277,7 @@ function PersonRow({
                     else delete x.link;
                   })
                 }
-                hint="Si lo tiene, sale el botón Blog del asesor junto a sus asignaturas."
+                hint="Sale el botón «Blog del asesor» en sus asignaturas."
               />
             )}
           </div>
@@ -302,7 +300,7 @@ function PersonRow({
                     else x.color = v;
                   })
                 }
-                hint="Todas sus asignaturas salen con este color en el cronograma, las carreras y el directorio."
+                hint="Sus asignaturas salen de este color en todo el sitio."
               />
               {ownColor.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
@@ -514,12 +512,12 @@ function PersonList({
 export default function People() {
   return (
     <>
-      <SectionTitle title="Asesores" description="Un correo vacío sale como «Correo por confirmar»." />
+      <SectionTitle title="Asesores" description="Si no tiene correo, sale «Correo por confirmar»." />
       <div className="space-y-5">
         <PersonList
           listKey="advisors"
           title="Asesores del Centro Local"
-          description="Su carga académica sugiere el asesor al crear asignaturas."
+          description="La carga académica sirve para sugerirlo cuando agregas asignaturas."
           withLink
         />
         <PersonList listKey="central" title="Correctores de nivel central" description="Corrigen TP y TSP de algunas asignaturas." />

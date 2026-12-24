@@ -183,9 +183,7 @@ function Concepts() {
                     </Button>
                   </fieldset>
                   {c.id === 'mr' && (
-                    <p className="text-xs text-slate-500 sm:col-span-6">
-                      Este concepto muestra además el ejemplo interactivo "Comparar con el MR".
-                    </p>
+                    <p className="text-xs text-slate-500 sm:col-span-6">Aquí también sale el ejemplo "Comparar con el MR".</p>
                   )}
                 </div>
               )}
@@ -204,8 +202,7 @@ function Faq() {
       title="Preguntas frecuentes"
       description={
         <>
-          Para poner un enlace en la respuesta escribe <code className="rounded bg-slate-100 px-1 text-xs">[texto](https://...)</code>. Ej.:
-          Consulta el [listado de validados](https://sites.google.com/...).
+          Para poner un enlace: <code className="rounded bg-slate-100 px-1 text-xs">[texto](https://...)</code>
         </>
       }
       actions={
@@ -222,7 +219,7 @@ function Faq() {
       }
     >
       {draft.faq.length === 0 ? (
-        <Empty>Sin preguntas. La sección no se muestra.</Empty>
+        <Empty>No hay preguntas. La sección no se muestra.</Empty>
       ) : (
         <ul className="divide-y divide-slate-100">
           {draft.faq.map((item, i) => (
@@ -274,7 +271,7 @@ function Mistakes() {
   return (
     <Panel
       title="Errores que debes evitar"
-      description="La lista bajo el armador de correo."
+      description="Sale debajo de «Arma tu correo de entrega»."
       actions={
         <Button
           Icon={Plus}
@@ -326,7 +323,7 @@ function Mistakes() {
 export default function HelpEditor() {
   return (
     <>
-      <SectionTitle title="Ayuda y preguntas" description="Lo que sale en la pestaña Ayuda. El armador de correo se arma solo." />
+      <SectionTitle title="Ayuda y preguntas" description="El correo de entrega no se edita aquí, se llena solo." />
       <div className="space-y-5">
         <Concepts />
         <Faq />

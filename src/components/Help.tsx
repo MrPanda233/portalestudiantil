@@ -268,7 +268,7 @@ function EmailBuilder() {
     {
       text: subject.code,
       label: 'Código de la asignatura',
-      help: 'Está en el pensum y en el cronograma. Es lo primero que ve quien recibe tu correo.',
+      help: 'Sale en el pensum y en el cronograma.',
     },
     { text: evalValue, label: 'Evaluación', help: 'Lo que estás entregando: TP1, TP2, TSP1 o el objetivo que te pidan.' },
     {
@@ -292,8 +292,7 @@ function EmailBuilder() {
     <section className="mb-10">
       <SectionHeading Icon={Mail} title="Arma tu correo de entrega" />
       <p className="-mt-2 mb-4 max-w-2xl text-sm text-slate-600">
-        Llena los datos y el correo se escribe solo. Tu nombre y tu cédula no se guardan ni se envían a ningún lado: todo pasa en tu
-        teléfono.
+        Llena los datos y el correo se escribe solo. Tu nombre y tu cédula no se guardan en la página.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -325,14 +324,7 @@ function EmailBuilder() {
             />
           </Field>
           <Field label="Tu nombre">
-            <input
-              value={name}
-              onChange={e => setName(e.target.value)}
-              autoComplete="off"
-              placeholder="María Pérez"
-              maxLength={80}
-              className={inputClass}
-            />
+            <input value={name} onChange={e => setName(e.target.value)} autoComplete="off" maxLength={80} className={inputClass} />
           </Field>
           <Field label="Tu cédula" hint="Solo números, sin puntos.">
             <input
@@ -340,19 +332,18 @@ function EmailBuilder() {
               onChange={e => setCedula(e.target.value)}
               inputMode="numeric"
               autoComplete="off"
-              placeholder="12345678"
               maxLength={12}
               className={inputClass}
             />
           </Field>
           {byLink && (
-            <Field label="Enlace de tu trabajo" hint="Comparte el documento para que el asesor pueda abrirlo y pega aquí el enlace.">
+            <Field label="Enlace de tu trabajo" hint="Compártelo antes, para que el asesor lo pueda abrir.">
               <input
                 value={link}
                 onChange={e => setLink(e.target.value)}
                 inputMode="url"
                 autoComplete="off"
-                placeholder="https://docs.google.com/..."
+                placeholder="https://"
                 maxLength={500}
                 className={inputClass}
               />
@@ -553,7 +544,7 @@ export function Help() {
         <div>
           <h2 className="text-lg font-bold text-ink sm:text-xl">¿Andas perdido? Empieza aquí</h2>
           <p className="max-w-2xl text-sm leading-relaxed text-slate-700">
-            Aquí se explica qué es un TP, un TSP y un MR, cómo escribir el correo de entrega y las dudas más comunes.
+            Qué es un TP, un TSP y un MR, y cómo mandar el correo de entrega.
           </p>
         </div>
       </div>

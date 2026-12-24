@@ -51,11 +51,11 @@ function Settings({ onError }: { onError: (err: unknown) => void }) {
   };
 
   return (
-    <Panel title="Ajustes" description="Se aplican al guardar este recuadro, aparte del resto del contenido.">
+    <Panel title="Ajustes" description="Se guardan aparte, con el botón de aquí.">
       <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
         <Check
           label="Comentarios abiertos"
-          hint="Si los cierras, se siguen viendo pero nadie puede publicar ni reaccionar."
+          hint="Cerrados se pueden leer, pero no publicar ni reaccionar."
           checked={form.commentsOpen}
           onChange={v => setForm({ ...form, commentsOpen: v })}
         />
@@ -65,7 +65,7 @@ function Settings({ onError }: { onError: (err: unknown) => void }) {
           min={1}
           max={50}
           onChange={v => setForm({ ...form, reportLimit: v })}
-          hint="Cuenta una vez por conexión (IP)."
+          hint="Cada conexión (IP) cuenta una sola vez."
         />
       </div>
       <Button
@@ -126,7 +126,7 @@ export default function Comments({ onError }: { onError: (err: unknown) => void 
     <>
       <SectionTitle
         title="Comentarios"
-        description="Ocultar se puede deshacer. Eliminar es para siempre."
+        description="Lo que ocultas se puede volver a mostrar. Lo eliminado no se recupera."
         actions={
           <Button Icon={RefreshCw} busy={loading} onClick={() => void load()}>
             Actualizar
@@ -151,7 +151,7 @@ export default function Comments({ onError }: { onError: (err: unknown) => void 
               ))}
             </div>
           ) : page.comments.length === 0 ? (
-            <Empty>{filter === 'reportados' ? 'No hay comentarios con reportes. Todo en orden.' : 'No hay comentarios aquí.'}</Empty>
+            <Empty>{filter === 'reportados' ? 'No hay comentarios reportados.' : 'No hay comentarios aquí.'}</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
               {page.comments.map(c => {

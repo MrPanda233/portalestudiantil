@@ -235,17 +235,16 @@ function Setup({ me, onIn, onBack }: { me: AdminMe; onIn: (user: AdminUser) => v
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm leading-relaxed text-slate-600">
           {recovering
-            ? 'Con el código de instalación puedes crear una cuenta nueva (elige un usuario que no exista) o ponerle contraseña nueva a la tuya (escribe tu mismo usuario; se cierran sus sesiones abiertas).'
+            ? 'Si pones un usuario nuevo se crea la cuenta. Si pones el tuyo, le cambia la contraseña y cierra las sesiones que tenga abiertas.'
             : 'Esta cuenta podrá editar todo el sitio y moderar los comentarios.'}
         </p>
         <Text label="Código de instalación" type="password" value={form.code} onChange={set('code')} autoComplete="off" maxLength={200} />
-        <Text label="Nombre" value={form.name} onChange={set('name')} placeholder="Tu nombre" maxLength={60} />
+        <Text label="Nombre" value={form.name} onChange={set('name')} maxLength={60} />
         <Text
           label="Usuario"
           value={form.username}
           onChange={v => set('username')(v.toLowerCase().replace(/\s/g, ''))}
           autoComplete="username"
-          placeholder="admin"
           maxLength={32}
           hint="Minúsculas, números, punto o guion."
         />
@@ -720,7 +719,7 @@ function Dashboard({ user, onOut, note }: { user: AdminUser; onOut: (reason?: st
                         {saveError}
                         {conflict && (
                           <span className="block font-normal text-slate-600">
-                            Todo lo demás se junta solo. Elige qué queda en esas partes y se guarda.
+                            Lo demás se junta solo. En esas partes elige tú cuál queda.
                           </span>
                         )}
                       </p>

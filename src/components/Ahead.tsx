@@ -105,8 +105,8 @@ export function Ahead({ today }: { today: string }) {
     <section className="mb-10">
       <SectionHeading Icon={NotebookPen} title="Para adelantar" />
       <p className="mb-5 max-w-3xl text-sm leading-relaxed text-slate-600">
-        En estas asignaturas el trabajo ya viene en el plan de curso. No hace falta esperar a que lo publiquen: descarga el plan y ve
-        avanzando. Entrega en la fecha del cronograma.
+        El trabajo de estas asignaturas ya está en el plan de curso. Descárgalo y ve adelantando. Se entrega igual en la fecha del
+        cronograma.
       </p>
 
       {groups.length === 0 ? (

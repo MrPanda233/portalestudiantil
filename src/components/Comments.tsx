@@ -924,8 +924,8 @@ function CommentItem({
 
 const RULES = [
   'No publiques tu cédula, teléfono ni correo.',
-  'No hace falta crear cuenta. El nombre que elijas será siempre el tuyo.',
-  'Puedes editar un comentario durante 15 minutos y eliminarlo cuando quieras.',
+  'No hace falta cuenta. El nombre que elijas ya no se puede cambiar.',
+  'Tienes 15 minutos para editar un comentario. Eliminarlo, cuando quieras.',
 ];
 
 const EMPTY_PAGE: CommentsPage = { comments: [], nextCursor: null, canPost: false, me: null, taken: {} };
@@ -1088,7 +1088,7 @@ export function Comments() {
             {status === 'ready' && page.comments.length === 0 && (
               <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-slate-200">
                 <MessageSquareText className="mx-auto mb-2 h-6 w-6 text-slate-400" aria-hidden="true" />
-                <p className="text-sm text-slate-700">Todavía no hay comentarios. Deja el primero.</p>
+                <p className="text-sm text-slate-700">Todavía no hay comentarios.</p>
               </div>
             )}
             <ul className="space-y-3">

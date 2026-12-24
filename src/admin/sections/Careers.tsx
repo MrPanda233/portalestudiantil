@@ -281,7 +281,7 @@ function NewAdvisor({ code, onDone }: { code: string; onDone: (id: string) => vo
   };
   return (
     <div className="mt-2 grid gap-3 rounded-xl bg-white p-3 ring-1 ring-inset ring-slate-200 sm:grid-cols-2">
-      <Text label="Nombre del asesor" value={name} onChange={setName} maxLength={100} placeholder="Prof. Nombre Apellido" />
+      <Text label="Nombre del asesor" value={name} onChange={setName} maxLength={100} />
       <Text label="Correo" type="email" inputMode="email" value={email} onChange={setEmail} maxLength={120} placeholder="Opcional" />
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <Button small tone="primary" disabled={!ok} onClick={add}>
@@ -292,7 +292,7 @@ function NewAdvisor({ code, onDone }: { code: string; onDone: (id: string) => vo
         </Button>
       </div>
       <p className="text-xs text-slate-500 sm:col-span-2">
-        Se agrega a Asesores{code ? ` con la ${code} en su carga académica` : ''}. Ahí puedes completar sus datos.
+        Queda en Asesores{code ? ` con la ${code} en su carga` : ''}. Allá le completas los datos.
       </p>
     </div>
   );
@@ -371,11 +371,11 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
       )
     : [];
   const nameHint = !code ? undefined : elsewhere.length ? (
-    `Es el mismo nombre en ${elsewhere.join(', ')}: si lo corriges aquí, se corrige en todas.`
+    `También está en ${elsewhere.join(', ')}. Si lo corriges aquí, cambia en todas.`
   ) : subject.name.trim() ? (
-    `Al guardar, la ${code} queda con este nombre: si la agregas en otra carrera, sale sola.`
+    `Si agregas la ${code} en otra carrera, ya sale con este nombre.`
   ) : (
-    <span className="text-amber-900">Código nuevo: escribe el nombre una vez y guarda. Después sale solo en las demás carreras.</span>
+    <span className="text-amber-900">Código nuevo. Escribe el nombre y guarda, en las demás carreras ya sale solo.</span>
   );
   const chosen = draft.advisors.find(a => a.id === subject.advisor);
   const chosenCentral = chosen ? undefined : draft.central.find(p => p.id === subject.advisor);
@@ -392,13 +392,13 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
     ...draft.central.map(p => ({ value: p.id, label: p.name, hint: p.email ?? 'Correo por confirmar', group: 'Nivel central' })),
   ];
   const advisorHint = chosenCentral ? (
-    'Sale con su nombre y la marca «Nivel central».'
+    'En el sitio dice «Nivel central» al lado del nombre.'
   ) : !subject.advisor ? (
-    'Así sale «Asesor aún no publicado». Cuando lo publiquen, lo eliges aquí.'
+    'En el sitio dice «Asesor aún no publicado».'
   ) : !code || !chosen ? (
-    'Escribe el código y se sugiere el asesor según su carga académica.'
+    'Cuando pones el código te sugiere el asesor.'
   ) : owners.some(o => o.id === chosen.id) ? (
-    `Coincide con su carga académica. ${chosen.email ? `Correo: ${chosen.email}` : 'Correo por confirmar.'}`
+    `Está en su carga académica. ${chosen.email ? `Correo: ${chosen.email}` : 'Correo por confirmar.'}`
   ) : owners.length ? (
     <span className="text-amber-900">
       Según la carga académica, la {code} la da {owners.map(o => o.name).join(' o ')}.{' '}
@@ -557,7 +557,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
               Probar el enlace <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           ) : (
-            'El PDF debe estar compartido como "Cualquier persona con el enlace".'
+            'Compártelo en Drive como "Cualquier persona con el enlace".'
           )
         }
       />
@@ -573,7 +573,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         }
         rows={2}
         maxLength={400}
-        hint="Opcional. Sale en un recuadro azul bajo la asignatura."
+        hint="Opcional. Sale en azul debajo de la asignatura."
       />
       <ColorPicker
         label="Color"
@@ -593,15 +593,13 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
           })
         }
         hint={
-          subject.code
-            ? 'Lo normal es dejar el color del asesor (se elige en Asesores). Uno propio aquí vale para esta asignatura en todas las carreras.'
-            : 'Primero escribe el código de la asignatura.'
+          subject.code ? 'Normalmente lleva el color del asesor. Si le pones otro, cambia en todas las carreras.' : 'Primero pon el código.'
         }
       />
       <div className="sm:col-span-6">
         <Check
           label="El trabajo ya está en el plan de curso"
-          hint={`Sale en «Para adelantar»: el estudiante puede ir haciéndolo sin esperar a que lo publiquen.${elsewhere.length ? ` Se marca también en ${elsewhere.join(', ')}.` : ''}${subject.plan ? '' : ' Falta pegar el plan de curso.'}`}
+          hint={`Sale en «Para adelantar».${elsewhere.length ? ` Se marca también en ${elsewhere.join(', ')}.` : ''}${subject.plan ? '' : ' Falta pegar el plan de curso.'}`}
           checked={Boolean(subject.inPlan)}
           onChange={v =>
             setEverywhere(x => {
@@ -615,9 +613,9 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
           <p className="text-sm font-bold text-slate-800">Trabajos por publicar</p>
           <p className="mb-2 text-xs text-slate-500">
             {works.count
-              ? `El estudiante lee: «${works.text} ${works.count === 1 ? 'será publicado' : 'serán publicados'} según el cronograma».`
-              : 'Marca los que saldrán en el cronograma, para no tener que escribirlo en la nota.'}
-            {works.count > 0 && elsewhere.length ? ' Vale para todas las carreras que la tienen.' : ''}
+              ? `En el sitio dice: «${works.text} ${works.count === 1 ? 'será publicado' : 'serán publicados'} según el cronograma».`
+              : 'Marca los que todavía no han publicado.'}
+            {works.count > 0 && elsewhere.length ? ' Cambia en todas las carreras que la tienen.' : ''}
           </p>
           <div className="space-y-2">
             {(['TP', 'TSP'] as const).map(kind => {
@@ -641,7 +639,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         </fieldset>
         <Check
           label="Se entrega por enlace compartido"
-          hint="Como en 116: Google Docs en vez de PDF."
+          hint="Un Google Docs y no un PDF, como en la 116."
           checked={Boolean(subject.byLink)}
           onChange={v =>
             set(s => {
@@ -756,7 +754,7 @@ function SemesterBlock({
                 else delete s.note;
               })
             }
-            hint="Opcional. Ej.: cuántas electivas hay que aprobar."
+            hint="Opcional."
           />
 
           {semester.subjects.length === 0 ? (
@@ -840,7 +838,7 @@ function SemesterBlock({
           )}
           {isActive && (
             <p className="text-xs text-slate-500">
-              Al eliminar una asignatura del semestre en curso también se quitan sus entregas de esta carrera.
+              Si eliminas una asignatura de este semestre, también se borran sus entregas en esta carrera.
             </p>
           )}
         </div>
@@ -942,7 +940,7 @@ function CareerEditor({ index }: { index: number }) {
               })
             }
             maxLength={40}
-            hint="Para el menú y los botones."
+            hint="Sale en el menú y los botones."
           />
           <Select
             label="Rama en el menú"
@@ -987,7 +985,7 @@ function CareerEditor({ index }: { index: number }) {
               })
             }
             options={career.semesters.map(s => ({ value: s.id, label: s.label }))}
-            hint="Sus asignaturas forman el cronograma."
+            hint="El que sale en el cronograma."
           />
           <Text
             label="Carpeta con todos los planes (Drive)"
@@ -1001,7 +999,7 @@ function CareerEditor({ index }: { index: number }) {
                 else delete c.plansFolder;
               })
             }
-            placeholder="https://drive.google.com/drive/folders/..."
+            placeholder="https://"
             maxLength={500}
           />
           <IconPicker
@@ -1017,7 +1015,7 @@ function CareerEditor({ index }: { index: number }) {
         </div>
       </Panel>
 
-      <Panel title="Semestres y asignaturas" description="Toca un semestre para ver y editar sus asignaturas.">
+      <Panel title="Semestres y asignaturas" description="Toca un semestre para abrirlo.">
         <ul className="space-y-2">
           {career.semesters.map((_, i) => (
             <SemesterBlock
@@ -1082,7 +1080,6 @@ export default function Careers() {
     <>
       <SectionTitle
         title="Carreras y asignaturas"
-        description="Pensum, asesores, planes de curso y notas de cada carrera."
         actions={
           <>
             <Button Icon={ListTree} onClick={goBranches}>
