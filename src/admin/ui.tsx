@@ -1,7 +1,7 @@
 // Piezas del panel: campos, botones, listas ordenables y confirmaciones en línea.
 import { createContext, useContext, useId, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
-import { ArrowDown, ArrowUp, Check as CheckIcon, ChevronDown, Loader2, Trash2, type LucideIcon } from 'lucide-react';
-import { COLOR_NAMES, type ColorName, type SiteContent } from '../../shared/content';
+import { ArrowDown, ArrowUp, ChevronDown, Loader2, Trash2, type LucideIcon } from 'lucide-react';
+import { SOFT_COLORS, STRONG_COLORS, type ColorName, type SiteContent } from '../../shared/content';
 import { COLOR_CLASSES } from '../lib/colors';
 import { Dropdown } from '../components/Dropdown';
 
@@ -404,6 +404,7 @@ export function ColorPicker({
   className = '',
   inherited,
   onClear,
+  owners,
 }: {
   label: string;
   value: ColorName | undefined;
@@ -414,11 +415,14 @@ export function ColorPicker({
   // Color que toma si no se elige uno (el de su asesor). Con onClear se puede volver a él.
   inherited?: { color: ColorName; from: string };
   onClear?: () => void;
+  // Otros asesores que ya tienen cada color, para no repetirlo sin querer.
+  owners?: Partial<Record<ColorName, string[]>>;
 }) {
   const current = value ?? inherited?.color ?? 'slate';
   // Cerrado muestra solo el color actual: con muchas asignaturas abiertas la página no se alarga.
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const shared = owners?.[current] ?? [];
   return (
     <div className={className}>
       <button
@@ -443,36 +447,62 @@ export function ColorPicker({
           <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </span>
       </button>
-      <div id={listId} role="group" aria-label={label} hidden={!open} className="mt-1 flex flex-wrap items-center gap-0.5">
+      {shared.length > 0 && (
+        <p className="text-xs text-amber-900">
+          {shared.length === 1 ? 'También lo tiene' : 'También lo tienen'} {shared.join(', ')}.
+        </p>
+      )}
+      <div id={listId} role="group" aria-label={label} hidden={!open} className="mt-1 space-y-2">
         {onClear && value && (
           <button
             type="button"
             onClick={onClear}
-            className="mr-1 min-h-11 rounded-xl px-3 text-xs font-bold text-brand-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-50"
+            className="min-h-11 rounded-xl px-3 text-xs font-bold text-brand-700 ring-1 ring-inset ring-blue-200 hover:bg-blue-50"
           >
             {inherited ? `Usar el de ${inherited.from}` : 'Sin color'}
           </button>
         )}
-        {COLOR_NAMES.map(c => {
-          const on = Boolean(value || !onClear) && c === current;
-          return (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onChange(c)}
-              aria-pressed={on}
-              aria-label={COLOR_CLASSES[c].label}
-              title={COLOR_CLASSES[c].label}
-              className="group flex h-11 w-11 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-            >
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition-transform group-hover:scale-110 ${COLOR_CLASSES[c].swatch} ${on ? 'ring-2 ring-ink ring-offset-2' : ''}`}
-              >
-                {on && <CheckIcon className="h-4 w-4 text-white" aria-hidden="true" />}
-              </span>
-            </button>
-          );
-        })}
+        {(
+          [
+            ['Suaves', SOFT_COLORS],
+            ['Fuertes', STRONG_COLORS],
+          ] as const
+        ).map(([title, colors]) => (
+          <div key={title}>
+            <p className="text-xs font-bold text-slate-500">{title}</p>
+            <div className="flex flex-wrap">
+              {colors.map(c => {
+                const on = Boolean(value || !onClear) && c === current;
+                const taken = owners?.[c] ?? [];
+                const name = taken.length ? `${COLOR_CLASSES[c].label}, lo tiene ${taken.join(', ')}` : COLOR_CLASSES[c].label;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => onChange(c)}
+                    aria-pressed={on}
+                    aria-label={name}
+                    title={name}
+                    className="relative flex h-11 min-w-14 items-center justify-center rounded-xl px-1 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                  >
+                    {/* La misma etiqueta que sale en el sitio, para comparar el color de verdad. */}
+                    <span
+                      className={`inline-flex min-w-11 justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ring-1 ring-inset ${COLOR_CLASSES[c].tag} ${on ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+                    >
+                      {preview || 'Aa'}
+                    </span>
+                    {taken.length > 0 && <span className="absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-slate-500" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        {owners && Object.keys(owners).length > 0 && (
+          <p className="flex items-center gap-1.5 text-xs text-slate-500">
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-500" aria-hidden="true" /> Con punto: ya lo tiene otro asesor.
+          </p>
+        )}
       </div>
       {hint && open && <p className="mt-1 text-xs leading-relaxed text-slate-500">{hint}</p>}
     </div>

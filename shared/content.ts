@@ -10,8 +10,8 @@ export const EVAL_KIND_LABEL: Record<EvalKind, string> = {
 };
 
 // Colores de etiqueta disponibles. Las clases reales están en src/lib/colors.ts.
-// En el orden en que salen en el panel: por tono.
-export const COLOR_NAMES = [
+// En el orden en que salen en el panel: por tono. Los suaves llevan fondo claro; los fuertes, fondo lleno.
+export const SOFT_COLORS = [
   'slate',
   'red',
   'rose',
@@ -31,6 +31,26 @@ export const COLOR_NAMES = [
   'amber',
   'orange',
 ] as const;
+export const STRONG_COLORS = [
+  'black',
+  'wine',
+  'crimson',
+  'coral',
+  'magenta',
+  'plum',
+  'grape',
+  'navy',
+  'royal',
+  'petrol',
+  'turquoise',
+  'forest',
+  'grass',
+  'olive',
+  'gold',
+  'tangerine',
+  'brown',
+] as const;
+export const COLOR_NAMES = [...SOFT_COLORS, ...STRONG_COLORS] as const;
 export type ColorName = (typeof COLOR_NAMES)[number];
 
 export const CAREER_ICONS = [
@@ -46,11 +66,48 @@ export const CAREER_ICONS = [
   'heart',
   'scale',
   'leaf',
+  'factory',
+  'cog',
+  'cpu',
+  'network',
+  'code',
+  'shield',
+  'umbrella',
+  'bank',
+  'chart',
+  'coins',
+  'receipt',
+  'handshake',
+  'baby',
+  'blocks',
+  'puzzle',
+  'school',
+  'teacher',
+  'ruler',
+  'sigma',
+  'function',
+  'pi',
 ] as const;
 export type CareerIcon = (typeof CAREER_ICONS)[number];
 
+// Grupos del menú de carreras.
+export const CAREER_GROUPS = ['ing', 'lic', 'tsu'] as const;
+export type CareerGroup = (typeof CAREER_GROUPS)[number];
+export const CAREER_GROUP_LABEL: Record<CareerGroup, string> = {
+  ing: 'Ingeniería',
+  lic: 'Licenciatura',
+  tsu: 'Técnico Superior (TSU)',
+};
+
 export const FEATURED_ICONS = ['laptop', 'book', 'globe', 'file', 'calendar', 'video'] as const;
 export type FeaturedIcon = (typeof FEATURED_ICONS)[number];
+
+export const STRIP_ICONS = ['megaphone', 'bell', 'calendar', 'file', 'link', 'video'] as const;
+export type StripIcon = (typeof STRIP_ICONS)[number];
+export const STRIP_SPEEDS = ['slow', 'normal', 'fast'] as const;
+export type StripSpeed = (typeof STRIP_SPEEDS)[number];
+export const STRIP_MAX = 12;
+export const SLIDES_MAX = 8;
 
 export interface Person {
   id: string;
@@ -76,6 +133,9 @@ export interface Subject {
   note?: string;
   byLink?: boolean; // se entrega con enlace compartido en vez de PDF
   inPlan?: boolean; // el trabajo ya viene en el plan de curso: se puede ir haciendo antes de que lo publiquen
+  // Cuántos trabajos de cada tipo van a publicar (1, 2 o 3). Con 1 se dice "TP"; con más, "TP1 y TP2".
+  pubTp?: number;
+  pubTsp?: number;
 }
 
 export interface SemesterGroup {
@@ -90,6 +150,7 @@ export interface Career {
   name: string;
   short: string;
   icon: CareerIcon;
+  group?: CareerGroup; // sin elegir, sale del nombre
   totalUC: number;
   maxUC: number;
   plansFolder?: string;
@@ -143,6 +204,24 @@ export interface Faq {
   a: string; // admite enlaces con la forma [texto](https://...)
 }
 
+// Un aviso de la cinta que corre bajo el menú.
+export interface StripItem {
+  text: string;
+  icon: StripIcon;
+  url?: string;
+  until?: string; // último día que se muestra (YYYY-MM-DD)
+}
+
+// Una imagen del carrusel de la portada. `media` es el número de la foto guardada en el servidor (worker/media.ts).
+export interface Slide {
+  media: number;
+  w: number;
+  h: number;
+  alt: string; // lo que dice la imagen, para quien no la puede ver
+  url?: string;
+  until?: string;
+}
+
 // Un lapso académico con sus fechas. Cada entrega pertenece al lapso en el que cae su fecha.
 export interface LapsoRange {
   id: string; // 2026-2
@@ -179,6 +258,9 @@ export interface SiteContent {
   concepts: Concept[];
   faq: Faq[];
   mistakes: string[];
+  // Portada. Si faltan o están vacíos, no se muestra nada.
+  strip?: { items: StripItem[]; speed?: StripSpeed; hidden?: boolean };
+  slides?: { items: Slide[]; hidden?: boolean };
 }
 
 // Ayudas que usan la web y el panel
@@ -192,6 +274,34 @@ export const driveId = (value: string) => {
   const match = /\/d\/([A-Za-z0-9_-]{10,})/.exec(text) ?? /[?&]id=([A-Za-z0-9_-]{10,})/.exec(text);
   return match ? match[1] : text;
 };
+
+const spanishList = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} y ${items.at(-1)}`);
+
+// "TP" si es uno solo; "TP1", "TP2"... si son varios.
+export const workNames = (kind: 'TP' | 'TSP', count: number | undefined) =>
+  !count ? [] : count === 1 ? [kind as string] : Array.from({ length: count }, (_, i) => `${kind}${i + 1}`);
+
+// Trabajos que van a publicar en una asignatura, por ejemplo "TP, TSP1 y TSP2". Vacío si no se marcó ninguno.
+export const worksToPublish = (s: Pick<Subject, 'pubTp' | 'pubTsp'>) => {
+  const names = [...workNames('TP', s.pubTp), ...workNames('TSP', s.pubTsp)];
+  return { count: names.length, text: spanishList(names) };
+};
+
+// Grupo de una carrera: el elegido en el panel o el que dice su nombre. Las que no dicen nada son licenciaturas.
+export const groupFromName = (name: string): CareerGroup =>
+  /^\s*(t\.?s\.?u\b|t[eé]cnico)/i.test(name) ? 'tsu' : /^\s*ing/i.test(name) ? 'ing' : 'lic';
+export const careerGroup = (c: Pick<Career, 'group' | 'name'>): CareerGroup => c.group ?? groupFromName(c.name);
+
+export const groupCareers = (careers: Career[]) =>
+  CAREER_GROUPS.map(id => ({ id, label: CAREER_GROUP_LABEL[id], careers: careers.filter(c => careerGroup(c) === id) })).filter(
+    g => g.careers.length > 0,
+  );
+
+// Lo de la portada que toca mostrar hoy.
+export const currentItems = <T extends { until?: string }>(block: { items: T[]; hidden?: boolean } | undefined, today: string): T[] =>
+  !block || block.hidden ? [] : block.items.filter(i => !i.until || i.until >= today);
+
+export const mediaUrl = (id: number) => `/api/media/${id}`;
 
 // Semana ISO del año, como la usa la UNA ("Sem. 40").
 export const isoWeek = (date: string) => {
@@ -450,6 +560,8 @@ function subject(value: unknown, path: string): Subject {
   if (note) s.note = note;
   if (o.byLink === true) s.byLink = true;
   if (o.inPlan === true) s.inPlan = true;
+  if (o.pubTp) s.pubTp = int(o.pubTp, `${path} TP por publicar`, 1, 3);
+  if (o.pubTsp) s.pubTsp = int(o.pubTsp, `${path} TSP por publicar`, 1, 3);
   return s;
 }
 
@@ -492,6 +604,7 @@ function career(value: unknown, path: string): Career {
   };
   const folder = url(o.plansFolder, `${path} carpeta de planes`, true);
   if (folder) c.plansFolder = folder;
+  if (o.group) c.group = oneOf(o.group, `${path} grupo`, CAREER_GROUPS);
   unique(c.semesters, s => s.id, `${path} semestres`, 'El semestre');
   if (!c.semesters.some(s => s.id === c.activeSemester)) bad(`${path} semestre en curso`, 'elige un semestre que exista');
   return c;
@@ -550,6 +663,32 @@ function featured(value: unknown, path: string): Featured {
     url: url(o.url, `${path} enlace`) as string,
     icon: oneOf(o.icon, `${path} icono`, FEATURED_ICONS),
   };
+}
+
+function stripItem(value: unknown, path: string): StripItem {
+  const o = obj(value, path);
+  const item: StripItem = { text: text(o.text, `${path} texto`, 160), icon: oneOf(o.icon, `${path} icono`, STRIP_ICONS) };
+  const link = url(o.url, `${path} enlace`, true);
+  if (link) item.url = link;
+  const until = date(o.until, `${path} mostrar hasta`, true);
+  if (until) item.until = until;
+  return item;
+}
+
+function slide(value: unknown, path: string): Slide {
+  const o = obj(value, path);
+  // `media` va primero: al limpiar fotos viejas el servidor busca `"media":12,` en el contenido guardado.
+  const item: Slide = {
+    media: int(o.media, `${path} foto`, 1, 1_000_000_000),
+    w: int(o.w, `${path} ancho`, 1, 4000),
+    h: int(o.h, `${path} alto`, 1, 4000),
+    alt: text(o.alt, `${path} descripción`, 200),
+  };
+  const link = url(o.url, `${path} enlace`, true);
+  if (link) item.url = link;
+  const until = date(o.until, `${path} mostrar hasta`, true);
+  if (until) item.until = until;
+  return item;
 }
 
 function concept(value: unknown, path: string): Concept {
@@ -631,6 +770,23 @@ export function validateContent(value: unknown): SiteContent {
     faq: list(o.faq, 'Preguntas frecuentes', 60, faq),
     mistakes: list(o.mistakes, 'Errores que debes evitar', 12, (v, p) => text(v, p, 200)),
   };
+
+  if (o.strip !== undefined) {
+    const strip = obj(o.strip, 'Cinta');
+    const speed = strip.speed === undefined ? 'normal' : oneOf(strip.speed, 'Velocidad de la cinta', STRIP_SPEEDS);
+    content.strip = {
+      items: list(strip.items, 'Cinta, aviso', STRIP_MAX, stripItem),
+      ...(speed !== 'normal' ? { speed } : {}),
+      ...(strip.hidden === true ? { hidden: true } : {}),
+    };
+  }
+  if (o.slides !== undefined) {
+    const slides = obj(o.slides, 'Carrusel');
+    content.slides = {
+      items: list(slides.items, 'Carrusel, imagen', SLIDES_MAX, slide),
+      ...(slides.hidden === true ? { hidden: true } : {}),
+    };
+  }
 
   const codes = Object.keys(colorsIn);
   if (codes.length > 300) bad('Colores', 'demasiados colores');

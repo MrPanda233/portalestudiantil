@@ -97,3 +97,25 @@ FROM reports r
 JOIN comments c ON c.id = r.comment_id
 GROUP BY c.id
 ORDER BY MAX(r.created_at) DESC;
+
+-- Fotos del carrusel de la portada. El contenido guarda su número.
+CREATE TABLE IF NOT EXISTS site_media (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mime TEXT NOT NULL,
+  w INTEGER NOT NULL,
+  h INTEGER NOT NULL,
+  bytes INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- Reacciones de las novedades: una por persona y aviso.
+CREATE TABLE IF NOT EXISTS news_reactions (
+  post_id INTEGER NOT NULL,
+  visitor TEXT NOT NULL,
+  device TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (post_id, visitor)
+);
+CREATE INDEX IF NOT EXISTS idx_news_reactions_device ON news_reactions(device, created_at);

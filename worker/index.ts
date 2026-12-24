@@ -1,11 +1,13 @@
 // Servidor del sitio. Todo lo que no empieza por /api/ lo sirve Cloudflare como archivo estático.
 //   /api/content    contenido público del sitio (carreras, cronograma, asesores, enlaces, ayuda)
+//   /api/media/*    fotos del carrusel (worker/media.ts)
 //   /api/news       novedades del administrador (worker/news.ts)
 //   /api/comments/* comentarios (worker/comments.ts)
 //   /api/admin/*    panel de administración (worker/admin.ts)
 import { handleAdmin, handleDoor } from './admin';
 import { handleComments } from './comments';
 import { guard } from './guard';
+import { handleMedia } from './media';
 import { handlePublicNews } from './news';
 import { handlePublicContent } from './content';
 import { fail, signingKey, type Env } from './http';
@@ -13,6 +15,7 @@ import { fail, signingKey, type Env } from './http';
 async function handleApi(request: Request, env: Env) {
   const { pathname } = new URL(request.url);
   if (pathname === '/api/content') return handlePublicContent(request, env);
+  if (pathname.startsWith('/api/media/')) return handleMedia(request, env);
   if (pathname === '/api/news' || pathname.startsWith('/api/news/')) return handlePublicNews(request, env);
   if (pathname === '/api/comments' || pathname.startsWith('/api/comments/')) return handleComments(request, env, await signingKey(env));
   if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, await signingKey(env));

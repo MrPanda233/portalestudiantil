@@ -1,4 +1,4 @@
-// Fotos de Novedades: se achican y comprimen en este navegador antes de subirlas,
+// Fotos de Novedades y del carrusel: se achican y comprimen en este navegador antes de subirlas,
 // así una foto del teléfono de 5 MB queda en unos 200 KB y carga rápido para los estudiantes.
 import { NEWS_IMAGE_BYTES, NEWS_IMAGE_SIDE, type NewsImage } from '../../shared/news';
 import { ApiError } from './api';
@@ -36,9 +36,9 @@ export async function compressPhoto(file: File): Promise<{ blob: Blob; w: number
   throw new Error(`"${file.name}" sigue pesando demasiado aun comprimida.`);
 }
 
-export async function uploadPhoto(file: File): Promise<NewsImage> {
+export async function uploadPhoto(file: File, path: 'news/media' | 'media' = 'news/media'): Promise<NewsImage> {
   const { blob, w, h } = await compressPhoto(file);
-  const response = await fetch(`/api/admin/news/media?w=${w}&h=${h}`, {
+  const response = await fetch(`/api/admin/${path}?w=${w}&h=${h}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': blob.type, accept: 'application/json' },

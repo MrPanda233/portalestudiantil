@@ -6,6 +6,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { Building2, ChevronDown, Users } from 'lucide-react';
 import type { Person } from '../../shared/content';
 import { useContent } from '../content/ContentContext';
+import { Blogs } from './Blogs';
 import { fold, NoMatches, SearchField } from './FilterBar';
 import { CopyButton, EASE_OUT, EmailLink, SectionHeading, SubjectTag } from './ui';
 
@@ -118,86 +119,89 @@ export function Directory() {
   const sedePlace = content.site.sedeName.split(',').slice(1).join(',').trim();
 
   return (
-    <section className="mb-10">
-      <SectionHeading Icon={Users} title="Directorio de asesores" />
+    <>
+      <Blogs />
+      <section className="mb-10">
+        <SectionHeading Icon={Users} title="Directorio de asesores" />
 
-      <div className="mb-5 rounded-2xl bg-white p-3 ring-1 ring-slate-200 sm:p-4">
-        <SearchField id="directorio-buscar" value={query} onChange={setQuery} placeholder="Asesor, correo, código o asignatura" />
-      </div>
-
-      <div className="space-y-4" aria-live="polite">
-        {q && shownGroups.length === 0 ? (
-          <NoMatches query={query} hint="Prueba con el código de la asignatura o el apellido del asesor." onClear={() => setQuery('')} />
-        ) : shownGroups.length === 0 ? (
-          <p className="rounded-2xl bg-white px-6 py-8 text-center text-sm text-slate-600 ring-1 ring-slate-200">
-            Todavía no hay asesores con asignaturas cargadas.
-          </p>
-        ) : (
-          shownGroups.map(g => {
-            // Al buscar se abren solas las carreras con resultados.
-            const isOpen = q ? true : openId === g.id;
-            return (
-              <section key={g.id} className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
-                <h3>
-                  <button
-                    type="button"
-                    onClick={() => !q && toggle(g.id)}
-                    aria-expanded={isOpen}
-                    className={`flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-bold text-slate-700 transition-colors ${
-                      isOpen ? 'border-b border-slate-100 bg-slate-50' : 'hover:bg-blue-50/60'
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1">{g.title}</span>
-                    <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500">
-                      {g.rows.length} {g.rows.length === 1 ? 'asesor' : 'asesores'}
-                    </span>
-                    {!q && (
-                      <m.span
-                        animate={{ rotate: isOpen ? 180 : 0 }}
-                        transition={{ duration: 0.2, ease: EASE_OUT }}
-                        className="shrink-0 text-slate-500"
-                      >
-                        <ChevronDown className="h-5 w-5" aria-hidden="true" />
-                      </m.span>
-                    )}
-                  </button>
-                </h3>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <m.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0, transition: { duration: 0.14 } }}
-                      transition={{ duration: 0.24, ease: EASE_OUT }}
-                      className="overflow-hidden"
-                    >
-                      <ul className="divide-y divide-slate-100">
-                        {g.rows.map(entry => (
-                          <AdvisorRow key={entry.advisor.id} entry={entry} q={q} />
-                        ))}
-                      </ul>
-                    </m.div>
-                  )}
-                </AnimatePresence>
-              </section>
-            );
-          })
-        )}
-
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-ink">{sedeTitle}</p>
-            {sedePlace && <p className="text-xs text-slate-600">{sedePlace}. Contacto institucional.</p>}
-          </div>
-          <span className="flex min-w-0 items-center">
-            <EmailLink email={content.site.sedeEmail} className="text-sm" />
-            <CopyButton text={content.site.sedeEmail} />
-          </span>
+        <div className="mb-5 rounded-2xl bg-white p-3 ring-1 ring-slate-200 sm:p-4">
+          <SearchField id="directorio-buscar" value={query} onChange={setQuery} placeholder="Asesor, correo, código o asignatura" />
         </div>
-      </div>
-    </section>
+
+        <div className="space-y-4" aria-live="polite">
+          {q && shownGroups.length === 0 ? (
+            <NoMatches query={query} hint="Prueba con el código de la asignatura o el apellido del asesor." onClear={() => setQuery('')} />
+          ) : shownGroups.length === 0 ? (
+            <p className="rounded-2xl bg-white px-6 py-8 text-center text-sm text-slate-600 ring-1 ring-slate-200">
+              Todavía no hay asesores con asignaturas cargadas.
+            </p>
+          ) : (
+            shownGroups.map(g => {
+              // Al buscar se abren solas las carreras con resultados.
+              const isOpen = q ? true : openId === g.id;
+              return (
+                <section key={g.id} className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+                  <h3>
+                    <button
+                      type="button"
+                      onClick={() => !q && toggle(g.id)}
+                      aria-expanded={isOpen}
+                      className={`flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-bold text-slate-700 transition-colors ${
+                        isOpen ? 'border-b border-slate-100 bg-slate-50' : 'hover:bg-blue-50/60'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">{g.title}</span>
+                      <span className="shrink-0 text-xs font-normal tabular-nums text-slate-500">
+                        {g.rows.length} {g.rows.length === 1 ? 'asesor' : 'asesores'}
+                      </span>
+                      {!q && (
+                        <m.span
+                          animate={{ rotate: isOpen ? 180 : 0 }}
+                          transition={{ duration: 0.2, ease: EASE_OUT }}
+                          className="shrink-0 text-slate-500"
+                        >
+                          <ChevronDown className="h-5 w-5" aria-hidden="true" />
+                        </m.span>
+                      )}
+                    </button>
+                  </h3>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <m.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0, transition: { duration: 0.14 } }}
+                        transition={{ duration: 0.24, ease: EASE_OUT }}
+                        className="overflow-hidden"
+                      >
+                        <ul className="divide-y divide-slate-100">
+                          {g.rows.map(entry => (
+                            <AdvisorRow key={entry.advisor.id} entry={entry} q={q} />
+                          ))}
+                        </ul>
+                      </m.div>
+                    )}
+                  </AnimatePresence>
+                </section>
+              );
+            })
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-ink">{sedeTitle}</p>
+              {sedePlace && <p className="text-xs text-slate-600">{sedePlace}. Contacto institucional.</p>}
+            </div>
+            <span className="flex min-w-0 items-center">
+              <EmailLink email={content.site.sedeEmail} className="text-sm" />
+              <CopyButton text={content.site.sedeEmail} />
+            </span>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

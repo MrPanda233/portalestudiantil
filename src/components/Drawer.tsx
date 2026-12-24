@@ -61,7 +61,7 @@ export function Drawer({
         aria-modal="true"
         aria-label={label}
         onKeyDown={e => e.key === 'Escape' && onClose()}
-        className={`absolute inset-y-0 left-0 flex w-[min(18rem,85vw)] flex-col bg-canvas shadow-[0_18px_40px_-12px_rgba(15,34,58,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 flex w-[min(18rem,85vw)] flex-col bg-canvas transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? 'translate-x-0 shadow-[0_18px_40px_-12px_rgba(15,34,58,0.45)]' : '-translate-x-full'}`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)]">
           <div className="min-w-0">{header}</div>

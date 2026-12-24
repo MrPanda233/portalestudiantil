@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ChevronDown, Download, Eye, NotebookPen } from 'lucide-react';
-import { planDownloadUrl, planViewUrl, type Subject } from '../../shared/content';
+import { planDownloadUrl, planViewUrl, worksToPublish, type Subject } from '../../shared/content';
 import { NO_ADVISOR, useContent, type EvalView } from '../content/ContentContext';
 import { formatWeekday } from '../lib/dates';
 import { EASE_OUT, SectionHeading, SubjectTag } from './ui';
@@ -22,6 +22,7 @@ function Row({ item }: { item: Item }) {
   const api = useContent();
   const { subject, semester, next } = item;
   const who = api.who(subject.advisor);
+  const works = worksToPublish(subject);
   return (
     <li className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
       <div className="flex min-w-0 items-start gap-3">
@@ -40,6 +41,12 @@ function Row({ item }: { item: Item }) {
               'Todavía sin fecha en el cronograma.'
             )}
           </p>
+          {works.count > 0 && (
+            <p className="mt-0.5 text-xs text-slate-600">
+              <strong className="text-slate-800">{works.text}</strong>{' '}
+              {works.count === 1 ? 'no está en el plan: será publicado' : 'no están en el plan: serán publicados'} según el cronograma.
+            </p>
+          )}
         </div>
       </div>
       {subject.plan ? (

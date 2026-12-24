@@ -4,6 +4,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, ChevronDown, Palette, Plus, Search, X } from 'lucide-react';
 import { byCode, colorFor, COLOR_NAMES, parseCodes, type ColorName, type Person, type SiteContent } from '../../../shared/content';
+import { colorOwners } from '../../lib/colorOwners';
 import { COLOR_CLASSES } from '../../lib/colors';
 import { Badge, Button, ColorPicker, DeleteButton, Empty, Panel, SectionTitle, Text, inputClass, slugify, useDraft } from '../ui';
 
@@ -289,6 +290,7 @@ function PersonRow({
                 label="Color de sus asignaturas"
                 value={p.color}
                 preview={codes[0] ?? used[0]?.code ?? 'Aa'}
+                owners={colorOwners(draft, p.id)}
                 onClear={() =>
                   set(x => {
                     delete x.color;

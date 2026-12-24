@@ -50,7 +50,7 @@ export interface ContentApi {
   allEvaluations: EvalView[]; // las de todos los lapsos
   lapsos: LapsoRange[]; // del más nuevo al más viejo
   missing: { career: string; code: string; name: string }[];
-  color: (code: string, advisorId?: string) => { tag: string; border: string };
+  color: (code: string, advisorId?: string) => { tag: string };
 }
 
 export function buildApi(saved: SiteContent): ContentApi {

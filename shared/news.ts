@@ -36,6 +36,7 @@ export interface NewsPost {
   editedAt: number | null;
   pinned: boolean;
   images: NewsImage[];
+  reactions: Record<string, number>; // cuántas hay de cada una
 }
 
 export interface NewsPage {

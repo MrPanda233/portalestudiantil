@@ -27,6 +27,7 @@ import {
 import { ContentError, validateContent } from '../shared/content';
 import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
+import { uploadMedia } from './media';
 import { adminNews } from './news';
 import {
   DAY,
@@ -658,6 +659,7 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
     return fail('No encontrado.', 404);
   }
 
+  if (method === 'POST' && section === 'media' && !id) return uploadMedia(request, env);
   if (method === 'PUT' && section === 'content' && !id) return putContent(request, env, session);
   if (method === 'PUT' && section === 'settings') return putSettings(request, env, session);
   if (method === 'POST' && section === 'history' && id && action === 'restore') return restoreVersion(Number(id), env, session);
@@ -709,9 +711,9 @@ export async function handleAdmin(request: Request, env: Env, key: CryptoKey) {
   if (method !== 'GET') {
     // Solo la propia página puede pedir cambios, y siempre en JSON.
     if (!sameOrigin(request)) return fail('Origen no permitido.', 403);
-    // Única excepción al JSON: subir una foto de Novedades (el servidor revisa sus bytes).
-    const isPhoto =
-      parts[0] === 'news' && parts[1] === 'media' && /^image\/(webp|jpeg|png)$/.test(request.headers.get('content-type') ?? '');
+    // Única excepción al JSON: subir una foto de Novedades o del carrusel (el servidor revisa sus bytes).
+    const isUpload = (parts[0] === 'news' && parts[1] === 'media') || (parts[0] === 'media' && parts.length === 1);
+    const isPhoto = isUpload && /^image\/(webp|jpeg|png)$/.test(request.headers.get('content-type') ?? '');
     if (!isPhoto && !request.headers.get('content-type')?.startsWith('application/json')) return fail('Formato no permitido.', 415);
   }
 

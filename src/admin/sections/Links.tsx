@@ -1,4 +1,4 @@
-// Enlaces destacados del inicio y grupos de la pestaña Enlaces.
+// Blogs de los asesores (salen en la sección Asesores) y grupos de la pestaña Enlaces.
 import { Plus } from 'lucide-react';
 import { FEATURED_ICONS, type FeaturedIcon } from '../../../shared/content';
 import { Button, DeleteButton, Empty, MoveButtons, Panel, SectionTitle, Select, Text, move, slugify, useDraft } from '../ui';
@@ -20,8 +20,8 @@ export default function Links() {
       <SectionTitle title="Enlaces" description="Solo se aceptan enlaces que empiecen por https://." />
       <div className="space-y-5">
         <Panel
-          title="Destacados del inicio"
-          description="Las tarjetas grandes arriba del cronograma general. Máximo 6."
+          title="Blogs de los asesores"
+          description="Las tarjetas grandes al inicio de la sección Asesores. Máximo 6."
           actions={
             <Button
               Icon={Plus}
@@ -37,7 +37,7 @@ export default function Links() {
           }
         >
           {draft.featured.length === 0 ? (
-            <Empty>Sin destacados: el inicio va directo al cronograma.</Empty>
+            <Empty>Sin blogs: la sección Asesores empieza por el directorio.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
               {draft.featured.map((f, i) => (
@@ -92,7 +92,7 @@ export default function Links() {
                   <div className="flex justify-end sm:col-span-1">
                     <MoveButtons index={i} total={draft.featured.length} onMove={(a, b) => update(d => move(d.featured, a, b))} />
                     <DeleteButton
-                      what={f.title || 'el destacado'}
+                      what={f.title || 'el blog'}
                       onConfirm={() =>
                         update(d => {
                           d.featured.splice(i, 1);

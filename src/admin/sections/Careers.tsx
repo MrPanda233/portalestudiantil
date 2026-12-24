@@ -2,20 +2,28 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowUp, ChevronDown, ExternalLink, Pencil, Plus, UserPlus } from 'lucide-react';
 import {
-  CAREER_ICONS,
-  COLOR_NAMES,
+  CAREER_GROUPS,
+  CAREER_GROUP_LABEL,
   advisorsForCode,
   colorFor,
   byCode,
+  careerGroup,
   driveId,
+  groupCareers,
+  groupFromName,
   planViewUrl,
+  workNames,
+  worksToPublish,
   type Career,
+  type CareerGroup,
   type Person,
   type SiteContent,
   type Subject,
 } from '../../../shared/content';
 import { COLOR_CLASSES } from '../../lib/colors';
-import { CAREER_ICON, careerIcon } from '../../lib/icons';
+import { colorOwners } from '../../lib/colorOwners';
+import { careerIcon } from '../../lib/icons';
+import { IconPicker } from '../IconPicker';
 import {
   Badge,
   Button,
@@ -300,6 +308,16 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
   const set = (recipe: (s: Subject, d: SiteContent) => void) =>
     update(d => recipe(d.careers[careerIndex].semesters[semIndex].subjects[subIndex], d));
 
+  // Lo que se marca de los trabajos vale para la asignatura en todas las carreras que la tienen.
+  const setEverywhere = (recipe: (s: Subject) => void) =>
+    update(d => {
+      const me = d.careers[careerIndex].semesters[semIndex].subjects[subIndex];
+      const c = me.code.trim();
+      for (const k of d.careers)
+        for (const sem of k.semesters) for (const x of sem.subjects) if (x === me || (c && x.code.trim() === c)) recipe(x);
+    });
+  const works = worksToPublish(subject);
+
   // Si cambia el código, las entregas y el color de esa asignatura se mudan al código nuevo.
   const commitCode = (next?: string) => {
     const before = codeAtStart.current;
@@ -332,6 +350,8 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         if (!s.central && same.central) s.central = same.central;
         if (same.byLink) s.byLink = true;
         if (same.inPlan) s.inPlan = true;
+        if (same.pubTp) s.pubTp = same.pubTp;
+        if (same.pubTsp) s.pubTsp = same.pubTsp;
         s.uc = same.uc;
       }
       if (owners.length && !owners.some(o => o.id === s.advisor)) s.advisor = (owners.find(o => o.id === same?.advisor) ?? owners[0]).id;
@@ -561,6 +581,7 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
         className="sm:col-span-6"
         value={draft.colors[subject.code]}
         preview={subject.code}
+        owners={colorOwners(draft, chosen?.id)}
         inherited={chosen?.color ? { color: chosen.color, from: chosen.name } : undefined}
         onClear={() =>
           update(d => {
@@ -584,18 +605,41 @@ function SubjectForm({ careerIndex, semIndex, subIndex }: { careerIndex: number;
           hint={`Sale en «Para adelantar»: el estudiante puede ir haciéndolo sin esperar a que lo publiquen.${elsewhere.length ? ` Se marca también en ${elsewhere.join(', ')}.` : ''}${subject.plan ? '' : ' Falta pegar el plan de curso.'}`}
           checked={Boolean(subject.inPlan)}
           onChange={v =>
-            update(d => {
-              const c = d.careers[careerIndex].semesters[semIndex].subjects[subIndex].code.trim();
-              for (const k of d.careers)
-                for (const sem of k.semesters)
-                  for (const x of sem.subjects)
-                    if (x === d.careers[careerIndex].semesters[semIndex].subjects[subIndex] || (c && x.code.trim() === c)) {
-                      if (v) x.inPlan = true;
-                      else delete x.inPlan;
-                    }
+            setEverywhere(x => {
+              if (v) x.inPlan = true;
+              else delete x.inPlan;
             })
           }
         />
+        <fieldset className="py-3">
+          <legend className="sr-only">Trabajos por publicar</legend>
+          <p className="text-sm font-bold text-slate-800">Trabajos por publicar</p>
+          <p className="mb-2 text-xs text-slate-500">
+            {works.count
+              ? `El estudiante lee: «${works.text} ${works.count === 1 ? 'será publicado' : 'serán publicados'} según el cronograma».`
+              : 'Marca los que saldrán en el cronograma, para no tener que escribirlo en la nota.'}
+            {works.count > 0 && elsewhere.length ? ' Vale para todas las carreras que la tienen.' : ''}
+          </p>
+          <div className="space-y-2">
+            {(['TP', 'TSP'] as const).map(kind => {
+              const key = kind === 'TP' ? 'pubTp' : 'pubTsp';
+              return (
+                <Segmented
+                  key={kind}
+                  label={`${kind} por publicar`}
+                  value={subject[key] ?? 0}
+                  onChange={n =>
+                    setEverywhere(x => {
+                      if (n) x[key] = n;
+                      else delete x[key];
+                    })
+                  }
+                  options={[0, 1, 2, 3].map(n => ({ id: n, label: n ? workNames(kind, n).join(', ') : `Sin ${kind}` }))}
+                />
+              );
+            })}
+          </div>
+        </fieldset>
         <Check
           label="Se entrega por enlace compartido"
           hint="Como en 116: Google Docs en vez de PDF."
@@ -751,6 +795,7 @@ function SemesterBlock({
                           <span className="block truncate text-xs text-slate-500">
                             {Number.isFinite(subject.uc) ? subject.uc : '¿?'} U.C., {advisor?.name ?? 'sin asesor publicado'}
                             {subject.inPlan ? ', ya en el plan' : ''}
+                            {worksToPublish(subject).count ? `, por publicar ${worksToPublish(subject).text}` : ''}
                             {subject.plan ? '' : ', sin plan de curso'}
                           </span>
                         </span>
@@ -901,15 +946,16 @@ function CareerEditor({ index }: { index: number }) {
             hint="Para el menú y los botones."
           />
           <Select
-            label="Icono"
+            label="Grupo en el menú"
             className="sm:col-span-2"
-            value={career.icon}
+            value={careerGroup(career)}
             onChange={v =>
               set(c => {
-                c.icon = v as Career['icon'];
+                if (v === groupFromName(c.name)) delete c.group;
+                else c.group = v as CareerGroup;
               })
             }
-            options={CAREER_ICONS.map(i => ({ value: i, label: CAREER_ICON[i].label }))}
+            options={CAREER_GROUPS.map(g => ({ value: g, label: CAREER_GROUP_LABEL[g] }))}
           />
           <NumberField
             label="U.C. de la carrera"
@@ -959,6 +1005,16 @@ function CareerEditor({ index }: { index: number }) {
             }
             placeholder="https://drive.google.com/drive/folders/..."
             maxLength={500}
+          />
+          <IconPicker
+            className="sm:col-span-6"
+            value={career.icon}
+            name={career.name}
+            onChange={v =>
+              set(c => {
+                c.icon = v;
+              })
+            }
           />
         </div>
       </Panel>
@@ -1029,14 +1085,14 @@ export default function Careers() {
           </Button>
         }
       />
-      <Segmented
-        tabs
+      <Select
         label="Carrera a editar"
-        collapseAfter={3}
-        className="mb-5"
-        value={index}
-        onChange={setSelected}
-        options={draft.careers.map((c, i) => ({ id: i, label: c.short || 'Sin nombre', count: c.id, Icon: careerIcon(c.icon) }))}
+        className="mb-5 w-full max-w-sm"
+        value={String(index)}
+        onChange={v => setSelected(Number(v))}
+        options={groupCareers(draft.careers).flatMap(g =>
+          g.careers.map(c => ({ value: String(draft.careers.indexOf(c)), label: `${c.short || 'Sin nombre'} (${c.id})`, group: g.label })),
+        )}
       />
       <CareerEditor key={`${index}-${draft.careers.length}`} index={index} />
     </>

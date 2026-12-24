@@ -251,3 +251,29 @@ input[type='search']::-webkit-search-cancel-button {
   appearance: none;
   display: none;
 }
+
+/* Cinta de avisos: dos copias seguidas; cuando la primera sale entera, la segunda ocupa su lugar. */
+@keyframes strip-run {
+  to {
+    transform: translateX(-100%);
+  }
+}
+.strip-run {
+  animation: strip-run var(--strip-time, 30s) linear infinite;
+}
+.strip:hover .strip-run,
+.strip:focus-within .strip-run,
+.strip-paused .strip-run {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .strip {
+    overflow-x: auto;
+  }
+  .strip-run {
+    animation: none;
+  }
+  .strip-copy {
+    display: none;
+  }
+}

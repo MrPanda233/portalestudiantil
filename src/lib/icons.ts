@@ -1,19 +1,40 @@
 import {
+  Baby,
+  Blocks,
   BookOpen,
   BriefcaseBusiness,
   Building2,
   Calculator,
+  ChartNoAxesCombined,
+  CodeXml,
+  Cog,
+  Coins,
+  Cpu,
+  Factory,
   FlaskConical,
   GraduationCap,
+  Handshake,
   HardHat,
   HeartPulse,
+  Landmark,
   Laptop,
   Leaf,
+  Network,
+  Pi,
+  Presentation,
+  Puzzle,
+  ReceiptText,
+  PencilRuler,
   Scale,
+  School,
+  ShieldCheck,
+  Sigma,
+  SquareFunction,
+  Umbrella,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { CareerIcon } from '../../shared/content';
+import type { CareerGroup, CareerIcon } from '../../shared/content';
 
 export const CAREER_ICON: Record<CareerIcon, { Icon: LucideIcon; label: string }> = {
   hardhat: { Icon: HardHat, label: 'Casco' },
@@ -28,6 +49,47 @@ export const CAREER_ICON: Record<CareerIcon, { Icon: LucideIcon; label: string }
   heart: { Icon: HeartPulse, label: 'Salud' },
   scale: { Icon: Scale, label: 'Balanza' },
   leaf: { Icon: Leaf, label: 'Hoja' },
+  factory: { Icon: Factory, label: 'Fábrica' },
+  cog: { Icon: Cog, label: 'Engranaje' },
+  cpu: { Icon: Cpu, label: 'Procesador' },
+  network: { Icon: Network, label: 'Red' },
+  code: { Icon: CodeXml, label: 'Código' },
+  shield: { Icon: ShieldCheck, label: 'Escudo' },
+  umbrella: { Icon: Umbrella, label: 'Paraguas' },
+  bank: { Icon: Landmark, label: 'Banco' },
+  chart: { Icon: ChartNoAxesCombined, label: 'Gráfico' },
+  coins: { Icon: Coins, label: 'Monedas' },
+  receipt: { Icon: ReceiptText, label: 'Factura' },
+  handshake: { Icon: Handshake, label: 'Acuerdo' },
+  baby: { Icon: Baby, label: 'Bebé' },
+  blocks: { Icon: Blocks, label: 'Bloques' },
+  puzzle: { Icon: Puzzle, label: 'Rompecabezas' },
+  school: { Icon: School, label: 'Escuela' },
+  teacher: { Icon: Presentation, label: 'Pizarra' },
+  ruler: { Icon: PencilRuler, label: 'Lápiz y regla' },
+  sigma: { Icon: Sigma, label: 'Sumatoria' },
+  function: { Icon: SquareFunction, label: 'Función' },
+  pi: { Icon: Pi, label: 'Pi' },
 };
 
 export const careerIcon = (icon: CareerIcon) => (CAREER_ICON[icon] ?? CAREER_ICON.graduation).Icon;
+
+export const GROUP_ICON: Record<CareerGroup, LucideIcon> = { ing: Cog, lic: GraduationCap, tsu: Wrench };
+
+// Iconos que van con una carrera según su nombre, para ofrecerlos primero en el panel.
+const SUGGESTED: [RegExp, CareerIcon[]][] = [
+  [/seguridad|higiene/, ['hardhat', 'shield']],
+  [/industrial/, ['factory', 'cog']],
+  [/sistemas|inform[aá]tic/, ['cpu', 'code', 'network', 'laptop']],
+  [/mantenimiento/, ['wrench', 'cog']],
+  [/riesgos|seguros/, ['umbrella', 'shield', 'handshake']],
+  [/administraci[oó]n/, ['chart', 'briefcase', 'building', 'handshake']],
+  [/contadur[ií]a|contab/, ['receipt', 'calculator', 'coins', 'bank']],
+  [/matem[aá]tica/, ['sigma', 'function', 'pi', 'ruler']],
+  [/inicial|preescolar/, ['baby', 'blocks']],
+  [/aprendizaje|especial/, ['puzzle', 'heart']],
+  [/educaci[oó]n/, ['teacher', 'school', 'book']],
+];
+export const suggestedIcons = (name: string): CareerIcon[] => [
+  ...new Set(SUGGESTED.filter(([re]) => re.test(name.toLowerCase())).flatMap(([, icons]) => icons)),
+];

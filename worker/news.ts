@@ -3,8 +3,6 @@
 import {
   NEWS_ALT_MAX,
   NEWS_IMAGES_MAX,
-  NEWS_IMAGE_BYTES,
-  NEWS_IMAGE_SIDE,
   NEWS_PAGE,
   NEWS_PINNED_MAX,
   cleanNewsBody,
@@ -12,8 +10,11 @@ import {
   type NewsPage,
   type NewsPost,
 } from '../shared/news';
+import { REACTIONS } from '../shared/comments';
+import { readVisitor } from './comments';
 import { currentVersion } from './content';
-import { DAY, fail, json, readJson, type Env } from './http';
+import { DAY, MINUTE, countSince, fail, json, readJson, sameOrigin, signingKey, type Env } from './http';
+import { photoResponse, readPhoto } from './media';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, created_at INTEGER NOT NULL, edited_at INTEGER, pinned INTEGER NOT NULL DEFAULT 0, author TEXT NOT NULL)`,
@@ -21,6 +22,8 @@ const SCHEMA = [
   // post_id vacío = foto subida pero aún no publicada. Se borra sola al día.
   `CREATE TABLE IF NOT EXISTS news_media (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, position INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, alt TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_news_media_post ON news_media(post_id, position)`,
+  `CREATE TABLE IF NOT EXISTS news_reactions (post_id INTEGER NOT NULL, visitor TEXT NOT NULL, device TEXT NOT NULL, emoji TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (post_id, visitor))`,
+  `CREATE INDEX IF NOT EXISTS idx_news_reactions_device ON news_reactions(device, created_at)`,
 ];
 
 let ready = false;
@@ -46,8 +49,24 @@ interface MediaRow {
 }
 const COLUMNS = `id, body, created_at, edited_at, pinned`;
 
+async function countReactions(env: Env, ids: number[]) {
+  const byPost = new Map<number, Record<string, number>>();
+  if (ids.length === 0) return byPost;
+  const { results } = await env.DB.prepare(
+    `SELECT post_id, emoji, COUNT(*) AS n FROM news_reactions WHERE post_id IN (${ids.map(() => '?').join(',')}) GROUP BY post_id, emoji`,
+  )
+    .bind(...ids)
+    .all<{ post_id: number; emoji: string; n: number }>();
+  for (const r of results) byPost.set(r.post_id, { ...byPost.get(r.post_id), [r.emoji]: r.n });
+  return byPost;
+}
+
 async function withImages(env: Env, rows: Row[]): Promise<NewsPost[]> {
   const byPost = new Map<number, NewsImage[]>();
+  const reactions = await countReactions(
+    env,
+    rows.map(r => r.id),
+  );
   if (rows.length) {
     const ids = rows.map(r => r.id);
     const media = await env.DB.prepare(
@@ -68,6 +87,7 @@ async function withImages(env: Env, rows: Row[]): Promise<NewsPost[]> {
     editedAt: r.edited_at,
     pinned: r.pinned === 1,
     images: byPost.get(r.id) ?? [],
+    reactions: reactions.get(r.id) ?? {},
   }));
 }
 
@@ -101,8 +121,52 @@ export const forgetFirstNewsPage = () => {
   firstPage = null;
 };
 
+// POST /api/news/:id/reaction. Quien reacciona se reconoce por la misma cookie de los comentarios.
+const REACTION_LIMIT = { max: 60, window: 10 * MINUTE }; // por equipo: varias personas pueden compartir la red
+
+async function setReaction(request: Request, env: Env, postId: number) {
+  if (!sameOrigin(request)) return fail('Origen no permitido.', 403);
+  const emoji = (await readJson(request))?.emoji;
+  if (typeof emoji !== 'string' || !(REACTIONS as readonly string[]).includes(emoji)) return fail('Reacción no válida.');
+  await ensureNews(env);
+  const post = await env.DB.prepare(`SELECT id FROM news WHERE id = ?`).bind(postId).first();
+  if (!post) return fail('Ese aviso ya no está.', 404);
+
+  const visitor = await readVisitor(request, await signingKey(env));
+  const now = Date.now();
+  const recent = await countSince(
+    env,
+    `SELECT COUNT(*) AS n FROM news_reactions WHERE device = ? AND created_at > ?`,
+    visitor.device,
+    now - REACTION_LIMIT.window,
+  );
+  if (recent >= REACTION_LIMIT.max) return fail('Espera un momento antes de reaccionar otra vez.', 429);
+
+  const removed = await env.DB.prepare(`DELETE FROM news_reactions WHERE post_id = ? AND visitor = ? AND emoji = ?`)
+    .bind(postId, visitor.session, emoji)
+    .run();
+  const mine = removed.meta.changes > 0 ? null : emoji;
+  if (mine) {
+    await env.DB.prepare(
+      `INSERT INTO news_reactions (post_id, visitor, device, emoji, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (post_id, visitor) DO UPDATE SET emoji = excluded.emoji, created_at = excluded.created_at`,
+    )
+      .bind(postId, visitor.session, visitor.device, emoji, now)
+      .run();
+  }
+  const reactions = (await countReactions(env, [postId])).get(postId) ?? {};
+  // Se corrige la copia en memoria, para que la próxima revisión no traiga el número viejo.
+  const cached = firstPage && [...firstPage.page.pinned, ...firstPage.page.posts].find(p => p.id === postId);
+  if (cached) cached.reactions = reactions;
+  const response = json({ reactions, mine });
+  if (visitor.cookie) response.headers.append('Set-Cookie', visitor.cookie);
+  return response;
+}
+
 // GET /api/news y GET /api/news/media/:id
 export async function handlePublicNews(request: Request, env: Env) {
+  const reactTo = /^\/api\/news\/(\d{1,12})\/reaction$/.exec(new URL(request.url).pathname)?.[1];
+  if (reactTo && request.method === 'POST') return setReaction(request, env, Number(reactTo));
   if (request.method !== 'GET') return fail('Método no permitido.', 405);
   const { pathname } = new URL(request.url);
   if (pathname === '/api/news') {
@@ -125,16 +189,7 @@ export async function handlePublicNews(request: Request, env: Env) {
     .bind(Number(id))
     .first<{ mime: string; data: ArrayBuffer | number[] }>();
   if (!row) return fail('No encontrado.', 404);
-  return new Response(new Uint8Array(row.data as ArrayBuffer), {
-    headers: {
-      'content-type': row.mime,
-      // El id nunca se reutiliza: la foto no cambia.
-      'cache-control': 'public, max-age=31536000, immutable',
-      'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'",
-      'cross-origin-resource-policy': 'same-origin',
-    },
-  });
+  return photoResponse(row);
 }
 
 // Panel
@@ -148,36 +203,11 @@ type Logger = (action: string, detail?: string) => Promise<unknown>;
 const preview = (body: string, photos: number) =>
   `${(body.length > 80 ? `${body.slice(0, 80)}…` : body).replace(/\n+/g, ' ')}${photos ? ` (${photos} foto${photos > 1 ? 's' : ''})` : ''}`.trim();
 
-// Comprueba por los primeros bytes que de verdad sea una foto WebP, JPEG o PNG.
-function sniff(bytes: Uint8Array): string | null {
-  if (
-    bytes.length > 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  )
-    return 'image/webp';
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
-  return null;
-}
-
 // POST news/media?w=..&h=.. con la foto ya comprimida en el cuerpo.
 async function uploadImage(request: Request, env: Env) {
-  const url = new URL(request.url);
-  const w = Number(url.searchParams.get('w'));
-  const h = Number(url.searchParams.get('h'));
-  if (![w, h].every(n => Number.isInteger(n) && n >= 1 && n <= NEWS_IMAGE_SIDE)) return fail('Medidas de la foto no válidas.');
-  if (Number(request.headers.get('content-length')) > NEWS_IMAGE_BYTES) return fail('La foto pesa demasiado.', 413);
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > NEWS_IMAGE_BYTES) return fail('La foto pesa demasiado.', 413);
-  const mime = sniff(bytes);
-  if (!mime) return fail('Solo se aceptan fotos (JPG, PNG o WebP).', 415);
+  const { photo, error } = await readPhoto(request);
+  if (error) return error;
+  const { mime, w, h, bytes } = photo;
 
   const now = Date.now();
   // Limpieza: fotos que se subieron pero nunca se publicaron.
@@ -308,6 +338,7 @@ export async function adminNews(
   if (method === 'POST' && action === 'eliminar') {
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM news_media WHERE post_id = ?`).bind(postId),
+      env.DB.prepare(`DELETE FROM news_reactions WHERE post_id = ?`).bind(postId),
       env.DB.prepare(`DELETE FROM news WHERE id = ?`).bind(postId),
     ]);
     await log('Eliminó una novedad', preview(current.body, current.images.length));

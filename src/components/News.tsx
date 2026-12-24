@@ -1,12 +1,16 @@
 // Pestaña Novedades del sitio. Aquí los avisos solo se leen.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Megaphone, Pin, Play, RefreshCw, X } from 'lucide-react';
 import { newsImageUrl, parseNews, videoLink, type NewsImage, type NewsPage, type NewsPost } from '../../shared/news';
+import { REACTIONS } from '../../shared/comments';
 import { inUse } from '../lib/active';
 import { announceContentVersion } from '../lib/live';
 import { getCaracasDateKey } from '../lib/dates';
+import { Emoji } from './Emoji';
+import { ReactionBar } from './Reactions';
 
 const SEEN_KEY = 'novedades-vistas';
+const MINE_KEY = 'novedades-reacciones';
 
 const timeFormat = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', hour: 'numeric', minute: '2-digit', hour12: true });
 const dayFormat = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', weekday: 'long', day: 'numeric', month: 'long' });
@@ -224,10 +228,12 @@ export function NewsBubble({
   post,
   photos,
   fresh = false,
+  children,
 }: {
-  post: Pick<NewsPost, 'body' | 'createdAt' | 'editedAt' | 'pinned'> & { images?: NewsImage[] };
+  post: Pick<NewsPost, 'body' | 'createdAt' | 'editedAt' | 'pinned'> & { images?: NewsImage[]; reactions?: Record<string, number> };
   photos?: BubblePhoto[];
   fresh?: boolean;
+  children?: ReactNode; // barra para reaccionar; en el panel solo se ven los números
 }) {
   const shown = photos ?? photosOf(post.images);
   return (
@@ -251,10 +257,21 @@ export function NewsBubble({
           </p>
         )}
         <VideoCard body={post.body} />
-        <p className="mt-1.5 flex justify-end gap-1.5 text-xs tabular-nums text-slate-500">
-          {post.editedAt && <span>editado</span>}
-          <time dateTime={new Date(post.createdAt).toISOString()}>{timeFormat.format(post.createdAt)}</time>
-        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {children ??
+            REACTIONS.filter(emoji => post.reactions?.[emoji]).map(emoji => (
+              <span
+                key={emoji}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums text-slate-700"
+              >
+                <Emoji char={emoji} className="h-4 w-4" /> {post.reactions?.[emoji]}
+              </span>
+            ))}
+          <p className="ml-auto flex gap-1.5 text-xs tabular-nums text-slate-500">
+            {post.editedAt && <span>editado</span>}
+            <time dateTime={new Date(post.createdAt).toISOString()}>{timeFormat.format(post.createdAt)}</time>
+          </p>
+        </div>
       </div>
     </article>
   );
@@ -271,6 +288,8 @@ export interface NewsState {
   loadMore: () => void;
   markSeen: () => void;
   seenBefore: number; // último aviso visto antes de abrir la pestaña
+  mine: Record<string, string>; // con qué reaccionó esta persona a cada aviso
+  setReaction: (postId: number, reactions: Record<string, number>, mine: string | null) => void;
 }
 
 const readSeen = () => {
@@ -278,6 +297,17 @@ const readSeen = () => {
     return Number(localStorage.getItem(SEEN_KEY)) || 0;
   } catch {
     return 0;
+  }
+};
+
+// La propia reacción se recuerda en el navegador: así la lista de avisos es la misma para todos y no
+// hay que consultar la base por cada visita. El servidor igual lleva la cuenta de una por persona.
+const readMine = (): Record<string, string> => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(MINE_KEY) ?? '{}');
+    return saved && typeof saved === 'object' ? (saved as Record<string, string>) : {};
+  } catch {
+    return {};
   }
 };
 
@@ -300,6 +330,21 @@ export function useNews(): NewsState {
   const [loading, setLoading] = useState(false);
   const [seen, setSeen] = useState(readSeen);
   const [seenBefore, setSeenBefore] = useState(seen);
+  const [mine, setMine] = useState(readMine);
+
+  const setReaction = useCallback((postId: number, reactions: Record<string, number>, chosen: string | null) => {
+    const patch = (list: NewsPost[]) => list.map(p => (p.id === postId ? { ...p, reactions } : p));
+    setPage(prev => prev && { ...prev, pinned: patch(prev.pinned), posts: patch(prev.posts) });
+    const next = readMine();
+    if (chosen) next[postId] = chosen;
+    else delete next[postId];
+    setMine(next);
+    try {
+      localStorage.setItem(MINE_KEY, JSON.stringify(next));
+    } catch {
+      // Sin almacenamiento local, solo deja de marcarse cuál es la propia.
+    }
+  }, []);
 
   const fetchPage = useCallback(async (cursor?: number) => {
     setLoading(true);
@@ -385,6 +430,8 @@ export function useNews(): NewsState {
     loading,
     unread,
     seenBefore,
+    mine,
+    setReaction,
     markSeen,
     reload: () => void fetchPage(),
     loadMore: () => {
@@ -401,6 +448,17 @@ export function News({ news, today }: { news: NewsState; today: string }) {
   useEffect(() => {
     markSeen();
   }, [markSeen]);
+
+  const bubble = (post: NewsPost) => (
+    <NewsBubble key={post.id} post={post} fresh={post.id > seenBefore}>
+      <ReactionBar
+        url={`/api/news/${post.id}/reaction`}
+        reactions={post.reactions ?? {}}
+        mine={news.mine[post.id] ?? null}
+        onChange={(reactions, mine) => news.setReaction(post.id, reactions, mine)}
+      />
+    </NewsBubble>
+  );
 
   const groups: { key: string; label: string; posts: NewsPost[] }[] = [];
   for (const post of page?.posts ?? []) {
@@ -453,13 +511,7 @@ export function News({ news, today }: { news: NewsState; today: string }) {
         </div>
       )}
 
-      {page && page.pinned.length > 0 && (
-        <div className="mb-6 space-y-3">
-          {page.pinned.map(post => (
-            <NewsBubble key={post.id} post={post} fresh={post.id > seenBefore} />
-          ))}
-        </div>
-      )}
+      {page && page.pinned.length > 0 && <div className="mb-6 space-y-3">{page.pinned.map(bubble)}</div>}
 
       {groups.map(group => (
         <div key={group.key} className="mb-6">
@@ -468,9 +520,7 @@ export function News({ news, today }: { news: NewsState; today: string }) {
           </h3>
           <ol className="space-y-3">
             {group.posts.map(post => (
-              <li key={post.id}>
-                <NewsBubble post={post} fresh={post.id > seenBefore} />
-              </li>
+              <li key={post.id}>{bubble(post)}</li>
             ))}
           </ol>
         </div>

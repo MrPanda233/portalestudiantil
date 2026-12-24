@@ -18,7 +18,7 @@ import { createChallenge, issuePass, readPass, readToken, sameText, sign } from 
 import { DAY, MINUTE, countSince, fail, json, readJson, readSettings, sameOrigin, type Env, type Settings } from './http';
 import { fingerprint, reviewBody } from './moderation';
 
-interface Visitor {
+export interface Visitor {
   session: string;
   cookie: string | null; // cookie por entregar si la sesión es nueva
   device: string;
@@ -52,7 +52,7 @@ const LIMITS = {
   identityMemory: { window: 7 * DAY },
 };
 
-async function readVisitor(request: Request, key: CryptoKey): Promise<Visitor> {
+export async function readVisitor(request: Request, key: CryptoKey): Promise<Visitor> {
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const agent = request.headers.get('User-Agent') ?? '';
   const device = (await sign(key, `${ip}|${agent}`)).slice(0, 32);

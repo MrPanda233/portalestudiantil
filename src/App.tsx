@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  ChevronDown,
   CircleHelp,
   Clock,
   GraduationCap,
@@ -18,16 +19,18 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import type { Career } from '../shared/content';
+import { careerGroup, currentItems, groupCareers, type Career, type CareerGroup } from '../shared/content';
+import { Carousel } from './components/Carousel';
 import { CareerMenu } from './components/CareerMenu';
 import { CareerView } from './components/CareerView';
 import { Drawer, DrawerGroup, DrawerItem } from './components/Drawer';
-import { careerIcon } from './lib/icons';
+import { careerIcon, GROUP_ICON } from './lib/icons';
 import { Ahead, hasAhead } from './components/Ahead';
 import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
 import { News, useNews } from './components/News';
 import { ScheduleView } from './components/Schedule';
+import { Strip } from './components/Strip';
 import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
@@ -159,6 +162,14 @@ export default function App() {
   const careerId = careerTabId(activeTab);
   const openCareer = careerId ? api.career(careerId) : undefined;
   const shownTab: Tab = careerId && !openCareer ? 'cronograma' : activeTab;
+
+  const groups = groupCareers(careers);
+  // En el menú del teléfono, el grupo abierto. Al abrir una carrera queda el suyo.
+  const [openGroup, setOpenGroup] = useState<CareerGroup | null>(null);
+  const openCareerGroup = openCareer ? careerGroup(openCareer) : null;
+  useEffect(() => setOpenGroup(openCareerGroup), [openCareerGroup]);
+
+  const slides = currentItems(content.slides, today);
 
   // El nombre de la pestaña es el título que se edita en Datos generales.
   const siteTitle = content.site.title.trim();
@@ -320,13 +331,15 @@ export default function App() {
               </div>
               <div
                 data-scroll-x
-                className="scrollbar-none mx-auto hidden max-w-6xl justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center sm:gap-2 sm:px-4 sm:[mask-image:none]"
+                className="scrollbar-none mx-auto hidden max-w-6xl justify-between md:flex gap-0.5 overflow-x-auto overscroll-x-contain px-2 [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-22px),transparent)] sm:justify-center-safe xl:gap-2 sm:px-4 sm:[mask-image:none]"
               >
                 {renderTab(TABS[0])}
                 <CareerMenu careers={careers} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
                 {infoTabs.map(renderTab)}
               </div>
             </nav>
+
+            <Strip items={currentItems(content.strip, today)} speed={content.strip?.speed} />
 
             <Drawer
               id="menu-sitio"
@@ -352,20 +365,48 @@ export default function App() {
                 </DrawerItem>
               </DrawerGroup>
               <DrawerGroup title="Carreras">
-                {careers.map(c => {
-                  const Icon = careerIcon(c.icon);
+                {groups.map(g => {
+                  const isOpen = groups.length === 1 || openGroup === g.id;
+                  const GroupIcon = GROUP_ICON[g.id];
                   return (
-                    <DrawerItem
-                      key={c.id}
-                      active={openCareer?.id === c.id}
-                      onClick={() => selectCareer(c)}
-                      icon={<Icon className="h-4 w-4" aria-hidden="true" />}
-                    >
-                      <span className="block truncate">{c.short}</span>
-                      <span className="block truncate text-xs font-normal text-slate-500">
-                        {c.id} · {c.name}
-                      </span>
-                    </DrawerItem>
+                    <div key={g.id}>
+                      {groups.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenGroup(isOpen ? null : g.id)}
+                          aria-expanded={isOpen}
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-bold text-slate-700 hover:bg-white/70"
+                        >
+                          <GroupIcon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                          <span className="min-w-0 flex-1">{g.label}</span>
+                          <span className="text-xs font-normal tabular-nums text-slate-500">{g.careers.length}</span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
+                      {isOpen && (
+                        <div className={groups.length > 1 ? 'pb-2 pl-4' : ''}>
+                          {g.careers.map(c => {
+                            const Icon = careerIcon(c.icon);
+                            return (
+                              <DrawerItem
+                                key={c.id}
+                                active={openCareer?.id === c.id}
+                                onClick={() => selectCareer(c)}
+                                icon={<Icon className="h-4 w-4" aria-hidden="true" />}
+                              >
+                                <span className="block truncate">{c.short}</span>
+                                <span className="block truncate text-xs font-normal text-slate-500">
+                                  {c.id} · {c.name}
+                                </span>
+                              </DrawerItem>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </DrawerGroup>
@@ -393,7 +434,12 @@ export default function App() {
                   exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
                   transition={{ duration: 0.22, ease: EASE_OUT }}
                 >
-                  {shownTab === 'cronograma' && <ScheduleView today={today} />}
+                  {shownTab === 'cronograma' && (
+                    <>
+                      {slides.length > 0 && <Carousel slides={slides} />}
+                      <ScheduleView today={today} />
+                    </>
+                  )}
                   {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
                   {shownTab === 'adelantar' && <Ahead today={today} />}
                   {shownTab === 'novedades' && <News news={news} today={today} />}
