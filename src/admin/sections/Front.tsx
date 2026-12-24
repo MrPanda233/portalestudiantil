@@ -86,7 +86,7 @@ function StripPanel({ today }: { today: string }) {
                   className="sm:col-span-2"
                   value={item.icon}
                   onChange={v => update(d => void (stripOf(d).items[i].icon = v as StripIcon))}
-                  options={STRIP_ICONS.map(k => ({ value: k, label: STRIP_ICON[k].label }))}
+                  options={STRIP_ICONS.map(k => ({ value: k, ...STRIP_ICON[k] }))}
                 />
                 <Text
                   label="Enlace (opcional)"

@@ -4,7 +4,7 @@ import type { FeaturedIcon } from '../../shared/content';
 import { useContent } from '../content/ContentContext';
 import { SectionHeading } from './ui';
 
-const ICONS: Record<FeaturedIcon, LucideIcon> = {
+export const FEATURED_ICON: Record<FeaturedIcon, LucideIcon> = {
   laptop: Laptop,
   book: BookOpen,
   globe: Globe,
@@ -21,7 +21,7 @@ export function Blogs() {
       <SectionHeading Icon={Rss} title="Blogs de los asesores" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         {content.featured.map(({ url: href, icon, title, detail }) => {
-          const Icon = ICONS[icon] ?? Globe;
+          const Icon = FEATURED_ICON[icon] ?? Globe;
           return (
             <a
               key={href + title}

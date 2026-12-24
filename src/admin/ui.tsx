@@ -3,7 +3,7 @@ import { createContext, useContext, useId, useState, type ButtonHTMLAttributes, 
 import { ArrowDown, ArrowUp, ChevronDown, Loader2, Trash2, type LucideIcon } from 'lucide-react';
 import { SOFT_COLORS, STRONG_COLORS, type ColorName, type SiteContent } from '../../shared/content';
 import { COLOR_CLASSES } from '../lib/colors';
-import { Dropdown } from '../components/Dropdown';
+import { Dropdown, type DropdownOption } from '../components/Dropdown';
 
 // Borrador compartido por todas las secciones
 
@@ -306,7 +306,7 @@ export function Select({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string; group?: string; hint?: string }[];
+  options: DropdownOption[];
   hint?: ReactNode;
   className?: string;
   placeholder?: string;

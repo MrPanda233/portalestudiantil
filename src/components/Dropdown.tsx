@@ -3,9 +3,9 @@
 // Teclado: flechas, Inicio/Fin, Enter o Espacio para elegir, Escape para cerrar, y una letra salta a esa opción.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
 
-export type DropdownOption = { value: string; label: string; hint?: string; group?: string };
+export type DropdownOption = { value: string; label: string; hint?: string; group?: string; Icon?: LucideIcon };
 
 type Place = { left: number; top: number; width: number; up: boolean; maxHeight: number };
 
@@ -165,6 +165,7 @@ export function Dropdown({
         onClick={() => choose(i)}
         className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${hot ? 'bg-blue-50' : ''} ${on ? 'font-bold text-brand-800' : 'text-ink'}`}
       >
+        {o.Icon && <o.Icon className={`mr-1 h-[18px] w-[18px] shrink-0 ${on ? 'text-brand-700' : 'text-slate-600'}`} aria-hidden="true" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate">{o.label}</span>
           {o.hint && <span className="block truncate text-xs font-normal text-slate-500">{o.hint}</span>}
@@ -189,6 +190,7 @@ export function Dropdown({
         aria-labelledby={labelledBy ? `${labelledBy} ${triggerId}` : undefined}
         className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl bg-white py-2 pl-3 pr-2.5 text-left text-sm ring-1 ring-inset transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${open ? 'ring-2 ring-brand-600' : 'ring-slate-300 hover:ring-slate-400'} ${triggerClassName}`}
       >
+        {selected?.Icon && <selected.Icon className="mr-1 h-[18px] w-[18px] shrink-0 text-brand-700" aria-hidden="true" />}
         <span className={`min-w-0 flex-1 truncate ${selected ? 'font-bold text-ink' : 'text-slate-500'}`}>
           {selected?.label ?? placeholder}
         </span>

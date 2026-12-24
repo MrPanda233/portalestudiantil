@@ -1,6 +1,7 @@
 // Blogs de los asesores (salen en la sección Asesores) y grupos de la pestaña Enlaces.
 import { Plus } from 'lucide-react';
 import { FEATURED_ICONS, type FeaturedIcon } from '../../../shared/content';
+import { FEATURED_ICON } from '../../components/Blogs';
 import { Button, DeleteButton, Empty, MoveButtons, Panel, SectionTitle, Select, Text, move, slugify, useDraft } from '../ui';
 
 const ICON_LABEL: Record<FeaturedIcon, string> = {
@@ -73,7 +74,7 @@ export default function Links() {
                         d.featured[i].icon = v as FeaturedIcon;
                       })
                     }
-                    options={FEATURED_ICONS.map(k => ({ value: k, label: ICON_LABEL[k] }))}
+                    options={FEATURED_ICONS.map(k => ({ value: k, label: ICON_LABEL[k], Icon: FEATURED_ICON[k] }))}
                   />
                   <Text
                     label="Enlace"
