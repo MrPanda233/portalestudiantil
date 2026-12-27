@@ -58,20 +58,35 @@ export const forgetPublicContent = () => {
   memory = null;
 };
 
+async function publicCopy(env: Env, wanted: number) {
+  const saved = memory;
+  if (saved && Date.now() - saved.at <= MEMORY_MS && wanted <= saved.version) return saved;
+  // Mientras una visita revisa si hay cambios, las demás reciben la copia que ya está.
+  if (saved) saved.at = Date.now();
+  try {
+    const version = await currentVersion(env);
+    if (saved && saved.version === version) return saved;
+    const content = await loadContent(env);
+    memory = { at: Date.now(), version: content.version, body: JSON.stringify({ content }) };
+    return memory;
+  } catch (error) {
+    if (!saved) throw error;
+    console.error('contenido', error);
+    return saved;
+  }
+}
+
 // Pública. Con ETag: si nada cambió, el navegador recibe un 304 sin volver a descargar todo.
 export async function handlePublicContent(request: Request, env: Env) {
   if (request.method !== 'GET') return json({ error: 'Método no permitido.' }, 405);
-  if (!memory || Date.now() - memory.at > MEMORY_MS) {
-    const version = await currentVersion(env);
-    if (!memory || memory.version !== version) {
-      memory = { at: Date.now(), version, body: JSON.stringify({ content: await loadContent(env) }) };
-    } else memory.at = Date.now();
-  }
-  const etag = `"c${memory.version}"`;
+  // El sitio pide ?v=N cuando se entera de que hay una versión nueva.
+  const wanted = Number(new URL(request.url).searchParams.get('v')) || 0;
+  const { version, body } = await publicCopy(env, wanted);
+  const etag = `"c${version}"`;
   if (request.headers.get('If-None-Match') === etag) {
     return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-cache' } });
   }
-  const response = jsonText(memory.body, 200, 'no-cache');
+  const response = jsonText(body, 200, 'no-cache');
   response.headers.set('etag', etag);
   return response;
 }
@@ -120,6 +135,9 @@ export async function saveContent(env: Env, input: unknown, baseVersion: number,
           ),
         ];
   const [result] = await env.DB.batch(statements);
+  // Una visita pudo guardar en memoria la versión anterior mientras se escribía esta.
+  forgetPublicContent();
+  forgetFirstNewsPage();
   if (result.meta.changes === 0) return { conflict: true as const, version: await currentVersion(env) };
 
   await env.DB.batch([

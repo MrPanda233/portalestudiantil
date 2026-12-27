@@ -22,8 +22,9 @@ import {
 import { COLOR_CLASSES, DEFAULT_COLOR } from '../lib/colors';
 import { addDays } from '../lib/dates';
 import { CONTENT_CHANNEL, onContentVersion } from '../lib/live';
+import { fetchIn } from '../lib/net';
 
-const STORAGE_KEY = 'contenido-v1';
+export const STORAGE_KEY = 'contenido-v1';
 
 export const NO_ADVISOR = 'Asesor aún no publicado';
 
@@ -133,12 +134,13 @@ export function ContentProvider({ children, override }: { children: ReactNode; o
   useEffect(() => {
     if (override) return;
     let cancelled = false;
-    const load = () =>
-      fetch('/api/content', { headers: { accept: 'application/json' } })
+    // Con ?v=N el servidor sabe que ya hay una versión más nueva que la que tiene en memoria.
+    const load = (version?: number) =>
+      fetchIn(version ? `/api/content?v=${version}` : '/api/content', { headers: { accept: 'application/json' } })
         .then(r => (r.ok ? r.json() : null))
         .catch(() => null)
         // Sin respuesta de la API (caída o cupo diario agotado): se usa la copia fija que se guarda al publicar.
-        .then(data => data ?? fetch('/respaldo.json').then(r => (r.ok ? r.json() : null)))
+        .then(data => data ?? fetchIn('/respaldo.json').then(r => (r.ok ? r.json() : null)))
         .then((data: { content?: SiteContent } | null) => {
           const next = data?.content;
           if (cancelled || !next) return;
@@ -167,7 +169,7 @@ export function ContentProvider({ children, override }: { children: ReactNode; o
     // Cambios del panel sin recargar: la revisión de novedades trae la versión del contenido,
     // y el panel abierto en este navegador avisa al guardar.
     const offVersion = onContentVersion(version => {
-      if (version > shown.current) load();
+      if (version > shown.current) void load(version);
     });
     let channel: BroadcastChannel | null = null;
     try {

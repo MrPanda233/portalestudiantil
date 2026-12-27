@@ -35,6 +35,7 @@ import { Emoji, EmojiText } from './Emoji';
 import { ReactionBar } from './Reactions';
 import { EASE_OUT, SectionHeading, useUi } from './ui';
 import { inUse } from '../lib/active';
+import { fetchIn } from '../lib/net';
 
 // Con qué nombre comenta esta persona: el suyo si ya lo tiene, o el que le tocaría.
 interface Author {
@@ -121,7 +122,7 @@ function Captcha({ onPass, resetKey, inputId }: { onPass: (pass: string | null) 
       onPass(null);
       if (!keepMessage) setMessage(null);
       try {
-        const response = await fetch('/api/comments/captcha');
+        const response = await fetchIn('/api/comments/captcha');
         if (!response.ok) throw new Error('captcha');
         setChallenge((await response.json()) as CaptchaChallenge);
         setStatus('ready');
@@ -944,7 +945,7 @@ export function Comments() {
 
   const refresh = useCallback(async (): Promise<boolean> => {
     try {
-      const response = await fetch('/api/comments');
+      const response = await fetchIn('/api/comments');
       if (!response.ok) throw new Error('lista');
       const first = (await response.json()) as CommentsPage;
       setPage(current => {
@@ -989,9 +990,12 @@ export function Comments() {
     if (!page.nextCursor) return;
     setLoadingMore(true);
     try {
-      const response = await fetch(`/api/comments?cursor=${page.nextCursor}`);
+      const response = await fetchIn(`/api/comments?cursor=${page.nextCursor}`);
+      if (!response.ok) throw new Error('lista');
       const more = (await response.json()) as CommentsPage;
       setPage(current => ({ ...current, comments: [...current.comments, ...more.comments], nextCursor: more.nextCursor }));
+    } catch {
+      notifyRefresh('No se pudieron cargar más', 'Revisa tu conexión e intenta de nuevo.');
     } finally {
       setLoadingMore(false);
     }

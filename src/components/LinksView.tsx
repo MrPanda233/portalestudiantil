@@ -1,6 +1,7 @@
-import { ExternalLink, FileText, FolderOpen, MessageCircle, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ExternalLink, FileText, FolderOpen, MessageCircle, type LucideIcon } from 'lucide-react';
 import type { LinkItem } from '../../shared/content';
 import { useContent } from '../content/ContentContext';
+import { linkTo, ownSection } from '../lib/links';
 import { SectionHeading } from './ui';
 
 function LinkList({ links, Icon }: { links: LinkItem[]; Icon: LucideIcon }) {
@@ -9,9 +10,7 @@ function LinkList({ links, Icon }: { links: LinkItem[]; Icon: LucideIcon }) {
       {links.map(link => (
         <li key={link.url + link.title}>
           <a
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
+            {...linkTo(link.url)}
             className="group flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-blue-50/60"
           >
             <span className="flex min-w-0 items-center gap-3">
@@ -21,10 +20,14 @@ function LinkList({ links, Icon }: { links: LinkItem[]; Icon: LucideIcon }) {
                 <span className="block truncate text-xs text-slate-500">{link.host}</span>
               </span>
             </span>
-            <ExternalLink
-              className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
-              aria-label="Abre en otra pestaña"
-            />
+            {ownSection(link.url) ? (
+              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700" aria-hidden="true" />
+            ) : (
+              <ExternalLink
+                className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
+                aria-label="Abre en otra pestaña"
+              />
+            )}
           </a>
         </li>
       ))}

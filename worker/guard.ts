@@ -29,7 +29,9 @@ export async function guard(request: Request, env: Env): Promise<Response | null
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const writes = request.method !== 'GET' && request.method !== 'HEAD';
-  const limiter = writes ? env.LIMITE_ESCRITURA : env.LIMITE_LECTURA;
+  // Las fotos van aparte: una sola visita puede pedir muchas a la vez.
+  const photo = /^\/api\/(news\/)?media\/\d+$/.test(new URL(request.url).pathname);
+  const limiter = writes ? env.LIMITE_ESCRITURA : photo ? env.LIMITE_FOTOS : env.LIMITE_LECTURA;
   if (limiter) {
     const { success } = await limiter.limit({ key: ip });
     if (!success) return tooMany();

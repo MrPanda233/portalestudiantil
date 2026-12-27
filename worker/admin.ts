@@ -41,6 +41,7 @@ import {
   readJson,
   readSettings,
   sameOrigin,
+  sitePage,
   writeSettings,
   type Env,
 } from './http';
@@ -290,8 +291,7 @@ export async function handleDoor(request: Request, env: Env, key: CryptoKey) {
       }
     }
   }
-  url.search = '';
-  return env.ASSETS.fetch(new Request(url, request));
+  return sitePage(request, env);
 }
 
 // Rutas sin sesión

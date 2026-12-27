@@ -6,7 +6,8 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // Lo que no existe pasa por worker/index.ts, que decide si es una página o un archivo perdido.
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*", "/admin"],
   },
   "d1_databases": [
@@ -17,9 +18,11 @@
     },
   ],
   // Cortafuegos por IP (worker/guard.ts). Cuenta por cada centro de datos de Cloudflare; el periodo solo puede ser 10 o 60 s.
+  // Mucha gente comparte IP (la universidad, los datos móviles), por eso hay margen para varias personas a la vez.
   "ratelimits": [
-    { "name": "LIMITE_LECTURA", "namespace_id": "2601", "simple": { "limit": 40, "period": 10 } },
-    { "name": "LIMITE_ESCRITURA", "namespace_id": "2602", "simple": { "limit": 20, "period": 60 } },
+    { "name": "LIMITE_LECTURA", "namespace_id": "2601", "simple": { "limit": 120, "period": 10 } },
+    { "name": "LIMITE_ESCRITURA", "namespace_id": "2602", "simple": { "limit": 40, "period": 60 } },
+    { "name": "LIMITE_FOTOS", "namespace_id": "2603", "simple": { "limit": 400, "period": 10 } },
   ],
   "vars": {
     // Interruptor para cerrar los comentarios sin tocar el código: "false".

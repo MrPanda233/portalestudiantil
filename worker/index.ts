@@ -10,7 +10,7 @@ import { guard } from './guard';
 import { handleMedia } from './media';
 import { handlePublicNews } from './news';
 import { handlePublicContent } from './content';
-import { fail, signingKey, type Env } from './http';
+import { fail, signingKey, sitePage, type Env } from './http';
 
 async function handleApi(request: Request, env: Env) {
   const { pathname } = new URL(request.url);
@@ -30,7 +30,9 @@ export default {
       if (blocked) return blocked;
       if (pathname === '/admin' && (searchParams.has('llave') || searchParams.has('pase')))
         return await handleDoor(request, env, await signingKey(env));
-      if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+      // Un archivo que no existe responde 404. Si respondiera la página, el navegador la guardaría un año
+      // en lugar del archivo y el sitio le quedaría roto a quien entre justo cuando se publica.
+      if (!pathname.startsWith('/api/')) return /\.[a-z0-9]+$/i.test(pathname) ? fail('No encontrado.', 404) : await sitePage(request, env);
       return await handleApi(request, env);
     } catch (error) {
       console.error('api', error);

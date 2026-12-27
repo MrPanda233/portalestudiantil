@@ -36,11 +36,13 @@ import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
 import { TabMenu } from './components/TabMenu';
 import { News, useNews } from './components/News';
+import { Recover } from './components/Recover';
 import { ScheduleView } from './components/Schedule';
 import { Strip } from './components/Strip';
 import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
+import { loadMotionFeatures } from './lib/motionFeatures';
 
 type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'nota' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
 // Una carrera se abre como #carrera-281.
@@ -70,7 +72,12 @@ const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: s
 ];
 
 const tabFromHash = (): Tab => {
-  const hash = decodeURIComponent(window.location.hash.slice(1));
+  let hash = window.location.hash.slice(1);
+  try {
+    hash = decodeURIComponent(hash);
+  } catch {
+    // Dirección mal escrita: se deja como está y abre el cronograma.
+  }
   if (TABS.some(t => t.id === hash)) return hash as FixedTab;
   if (/^carrera-[0-9A-Za-z-]{1,10}$/.test(hash)) return hash as Tab;
   // Enlaces viejos: #281 y #280.
@@ -81,8 +88,6 @@ const tabFromHash = (): Tab => {
 const careerTabId = (tab: Tab) => (tab.startsWith('carrera-') ? tab.slice('carrera-'.length) : null);
 
 const listFormat = new Intl.ListFormat('es', { style: 'long', type: 'conjunction' });
-
-const loadMotionFeatures = () => import('./motion-features').then(mod => mod.default);
 
 // Secciones grandes: se descargan solo cuando alguien las abre.
 const Help = lazyPage(() => import('./components/Help').then(mod => ({ default: mod.Help })));
@@ -470,23 +475,25 @@ export default function App() {
                   exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
                   transition={{ duration: 0.22, ease: EASE_OUT }}
                 >
-                  {shownTab === 'cronograma' && (
-                    <>
-                      {slides.length > 0 && <Carousel slides={slides} />}
-                      <ScheduleView today={today} />
-                    </>
-                  )}
-                  {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
-                  {shownTab === 'inscribir' && <Enroll />}
-                  {shownTab === 'adelantar' && <Ahead today={today} />}
-                  {shownTab === 'nota' && <Grade />}
-                  {shownTab === 'novedades' && <News news={news} today={today} />}
-                  {shownTab === 'asesores' && <Directory />}
-                  <Suspense fallback={<p className="py-10 text-center text-sm text-slate-600">Cargando</p>}>
-                    {shownTab === 'ayuda' && <Help />}
-                    {shownTab === 'comentarios' && <Comments />}
-                  </Suspense>
-                  {shownTab === 'enlaces' && <LinksView />}
+                  <Recover section>
+                    {shownTab === 'cronograma' && (
+                      <>
+                        {slides.length > 0 && <Carousel slides={slides} />}
+                        <ScheduleView today={today} />
+                      </>
+                    )}
+                    {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
+                    {shownTab === 'inscribir' && <Enroll />}
+                    {shownTab === 'adelantar' && <Ahead today={today} />}
+                    {shownTab === 'nota' && <Grade />}
+                    {shownTab === 'novedades' && <News news={news} today={today} />}
+                    {shownTab === 'asesores' && <Directory />}
+                    <Suspense fallback={<p className="py-10 text-center text-sm text-slate-600">Cargando</p>}>
+                      {shownTab === 'ayuda' && <Help />}
+                      {shownTab === 'comentarios' && <Comments />}
+                    </Suspense>
+                    {shownTab === 'enlaces' && <LinksView />}
+                  </Recover>
                 </m.div>
               </AnimatePresence>
             </main>

@@ -7,6 +7,7 @@ import { ArrowDown, ArrowRight, ChevronDown, CircleAlert, Copy, ExternalLink, Li
 import { groupCareers, type Career } from '../../shared/content';
 import { ENROLL_INTRO, ENROLL_NOTE, careerEntries, freeCodes, outlook, skipped, type Option } from '../../shared/enroll';
 import { useContent } from '../content/ContentContext';
+import { linkTo, ownSection } from '../lib/links';
 import { useEnrollMarks, type Marks } from '../lib/enrollStore';
 import { Dropdown } from './Dropdown';
 import { EASE_OUT, SectionHeading, SubjectTag, useUi } from './ui';
@@ -571,8 +572,13 @@ export function Enroll() {
           />
         </div>
         {settings?.link && (
-          <a href={settings.link.url} target="_blank" rel="noopener noreferrer" className={quietButton}>
-            {settings.link.label} <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <a {...linkTo(settings.link.url)} className={quietButton}>
+            {settings.link.label}{' '}
+            {ownSection(settings.link.url) ? (
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            )}
           </a>
         )}
       </div>

@@ -15,7 +15,7 @@
 // - IP y dispositivo: se detectan, pero se guardan cifrados. Nunca se guarda la IP real.
 import { EDIT_WINDOW_MS, MIN_FILL_MS, REACTIONS, isNick, type CommentDto, type CommentsPage, type Identity } from '../shared/comments';
 import { createChallenge, issuePass, readPass, readToken, sameText, sign } from './captcha';
-import { DAY, MINUTE, countSince, fail, json, readJson, readSettings, sameOrigin, type Env, type Settings } from './http';
+import { DAY, MINUTE, countSince, fail, json, readJson, recentSettings, sameOrigin, type Env, type Settings } from './http';
 import { fingerprint, reviewBody } from './moderation';
 
 export interface Visitor {
@@ -76,12 +76,19 @@ export async function readVisitor(request: Request, key: CryptoKey): Promise<Vis
 // El nombre queda fijo con el primer comentario. Si alguien borra la cookie o usa modo incógnito,
 // el mismo navegador en la misma conexión conserva su nombre.
 async function findIdentity(visitor: Visitor, env: Env): Promise<Identity | null> {
-  const own = await env.DB.prepare(`SELECT nick, seq FROM identities WHERE id = ?`).bind(visitor.session).first<Identity>();
-  if (own) return own;
-  return env.DB.prepare(`SELECT nick, seq FROM identities WHERE device = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
-    .bind(visitor.device, Date.now() - LIMITS.identityMemory.window)
-    .first<Identity>();
+  return pickIdentity(await env.DB.batch(identityQueries(visitor, env)));
 }
+
+const identityQueries = (visitor: Visitor, env: Env) => [
+  env.DB.prepare(`SELECT nick, seq FROM identities WHERE id = ?`).bind(visitor.session),
+  env.DB.prepare(`SELECT nick, seq FROM identities WHERE device = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1`).bind(
+    visitor.device,
+    Date.now() - LIMITS.identityMemory.window,
+  ),
+];
+
+// Primero el nombre de la sesión; si no hay, el del equipo.
+const pickIdentity = (rows: D1Result[]) => (rows.flatMap(r => r.results)[0] as Identity | undefined) ?? null;
 
 // Guarda el nombre de quien comenta por primera vez. El contador garantiza que nadie repita número,
 // aunque dos personas elijan el mismo nombre a la vez.
@@ -168,47 +175,55 @@ async function usePass(pass: unknown, visitor: Visitor, key: CryptoKey, env: Env
 
 const editMsLeft = (createdAt: number) => Math.max(0, createdAt + EDIT_WINDOW_MS - Date.now());
 
+// Con este índice la lista lee solo los comentarios que muestra, aunque haya miles guardados.
+let pageIndex = false;
+async function ensurePageIndex(env: Env) {
+  if (pageIndex) return;
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_comments_page ON comments(parent_id, created_at DESC)`).run();
+  pageIndex = true;
+}
+
 async function listComments(url: URL, visitor: Visitor, settings: Settings, env: Env): Promise<CommentsPage> {
   const cursor = Number(url.searchParams.get('cursor')) || Number.MAX_SAFE_INTEGER;
+  await ensurePageIndex(env);
+  // Todo lo que no depende de la lista va junto, en un solo viaje a la base de datos.
   // Un comentario retirado sigue en la lista solo si tiene respuestas visibles.
-  const { results: top } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments c
+  const [topRows, counters, ...names] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT ${COLUMNS} FROM comments c
               WHERE c.parent_id IS NULL AND c.created_at < ?
                 AND (c.status = 'visible' OR EXISTS (SELECT 1 FROM comments r WHERE r.parent_id = c.id AND r.status = 'visible'))
               ORDER BY c.created_at DESC LIMIT ?`,
-  )
-    .bind(cursor, PAGE_SIZE + 1)
-    .all<CommentRow>();
-
+    ).bind(cursor, PAGE_SIZE + 1),
+    env.DB.prepare(`SELECT nick, last FROM nick_counters`),
+    ...identityQueries(visitor, env),
+  ]);
+  const top = topRows.results as CommentRow[];
   const hasMore = top.length > PAGE_SIZE;
   const page = top.slice(0, PAGE_SIZE);
-  const pageIds = page.map(c => c.id);
-  const marks = pageIds.map(() => '?').join(',');
 
-  const replies =
-    pageIds.length === 0
-      ? []
-      : (
-          await env.DB.prepare(
-            `SELECT ${COLUMNS} FROM comments WHERE status = 'visible' AND parent_id IN (${marks}) ORDER BY created_at ASC`,
-          )
-            .bind(...pageIds)
-            .all<CommentRow>()
-        ).results;
-
-  const allIds = [...pageIds, ...replies.map(r => r.id)];
-  const allMarks = allIds.map(() => '?').join(',');
-  const reactions =
-    allIds.length === 0
-      ? []
-      : (
-          await env.DB.prepare(
-            `SELECT comment_id, emoji, COUNT(*) AS n, MAX(visitor = ?) AS own FROM reactions
-              WHERE comment_id IN (${allMarks}) GROUP BY comment_id, emoji`,
-          )
-            .bind(visitor.session, ...allIds)
-            .all<{ comment_id: string; emoji: string; n: number; own: number }>()
-        ).results;
+  // Los números van en una sola lista JSON: la base de datos admite 100 valores sueltos por consulta
+  // y una conversación larga los pasa.
+  const pageIds = JSON.stringify(page.map(c => c.id));
+  let replies: CommentRow[] = [];
+  let reactions: { comment_id: string; emoji: string; n: number; own: number }[] = [];
+  if (page.length > 0) {
+    const [replyRows, reactionRows] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT ${COLUMNS} FROM comments WHERE status = 'visible' AND parent_id IN (SELECT value FROM json_each(?)) ORDER BY created_at ASC`,
+      ).bind(pageIds),
+      env.DB.prepare(
+        `SELECT comment_id, emoji, COUNT(*) AS n, MAX(visitor = ?1) AS own FROM reactions
+              WHERE comment_id IN (
+                SELECT value FROM json_each(?2)
+                UNION ALL
+                SELECT id FROM comments WHERE status = 'visible' AND parent_id IN (SELECT value FROM json_each(?2)))
+              GROUP BY comment_id, emoji`,
+      ).bind(visitor.session, pageIds),
+    ]);
+    replies = replyRows.results as typeof replies;
+    reactions = reactionRows.results as typeof reactions;
+  }
 
   const toDto = (row: CommentRow): CommentDto => {
     const removed = row.status === 'deleted' ? 'user' : row.status === 'hidden' ? 'reports' : null;
@@ -237,13 +252,8 @@ async function listComments(url: URL, visitor: Visitor, settings: Settings, env:
     })),
     nextCursor: hasMore ? page[page.length - 1].created_at : null,
     canPost: settings.commentsOpen,
-    me: await findIdentity(visitor, env),
-    taken: Object.fromEntries(
-      (await env.DB.prepare(`SELECT nick, last FROM nick_counters`).all<{ nick: string; last: number }>()).results.map(n => [
-        n.nick,
-        n.last,
-      ]),
-    ),
+    me: pickIdentity(names),
+    taken: Object.fromEntries((counters.results as { nick: string; last: number }[]).map(n => [n.nick, n.last])),
   };
 }
 
@@ -455,7 +465,7 @@ async function reportComment(id: string, visitor: Visitor, settings: Settings, e
 async function route(request: Request, url: URL, visitor: Visitor, key: CryptoKey, env: Env) {
   const parts = url.pathname.split('/').filter(Boolean); // api, comments, id, acción
   const { method } = request;
-  const settings = await readSettings(env);
+  const settings = await recentSettings(env);
 
   if (method === 'GET' && parts.length === 2) return json(await listComments(url, visitor, settings, env));
   if (method === 'GET' && parts[2] === 'captcha' && parts.length === 3) return json(await createChallenge(key, 'comentario'));

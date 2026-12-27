@@ -277,3 +277,12 @@ input[type='search']::-webkit-search-cancel-button {
     display: none;
   }
 }
+
+/* Mientras las animaciones no se han descargado, nada se queda invisible esperando por ellas (ver motionFeatures.ts). */
+.sin-animacion [style*='opacity: 0'],
+.sin-animacion [style*='translateX('],
+.sin-animacion [style*='height: 0px'] {
+  opacity: 1 !important;
+  transform: none !important;
+  height: auto !important;
+}

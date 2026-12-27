@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { lazyPage } from './lib/lazy';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { Recover } from './components/Recover';
 import { ContentProvider } from './content/ContentContext';
 import './index.css';
 import { keepTogglesInPlace } from './lib/keepInPlace';
@@ -16,9 +17,11 @@ const root = createRoot(document.getElementById('root')!);
 
 const showSite = () =>
   root.render(
-    <ContentProvider>
-      <App />
-    </ContentProvider>,
+    <Recover>
+      <ContentProvider>
+        <App />
+      </ContentProvider>
+    </Recover>,
   );
 
 const showAdmin = () =>

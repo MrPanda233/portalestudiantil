@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { mediaUrl, type Slide } from '../../shared/content';
+import { linkTo } from '../lib/links';
 
 const EVERY = 6000;
 
@@ -111,9 +112,7 @@ export function Carousel({ slides }: { slides: Slide[] }) {
           >
             {slide.url ? (
               <a
-                href={slide.url}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...linkTo(slide.url)}
                 draggable={false}
                 onClick={e => dragged.current && e.preventDefault()}
                 className="block h-full w-full focus-visible:outline-offset-[-4px]"

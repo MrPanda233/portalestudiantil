@@ -19,11 +19,16 @@
     <meta name="twitter:image" content="https://portal-estudiantil-tachira.hsi281.workers.dev/og-image.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0d47a1" />
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icono-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icono-192.png" />
+    <script src="/arranque.js"></script>
     <link rel="manifest" href="/site.webmanifest" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p id="cargando" class="p-10 text-center text-sm text-slate-600">Cargando el portal</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

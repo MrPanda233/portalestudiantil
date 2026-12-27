@@ -1,7 +1,8 @@
 // Tarjetas de los blogs de los asesores, al inicio de la sección Asesores. Se editan en el panel (Enlaces).
-import { BookOpen, CalendarDays, ExternalLink, FileText, Globe, Laptop, Rss, Video, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, ExternalLink, FileText, Globe, Laptop, Rss, Video, type LucideIcon } from 'lucide-react';
 import type { FeaturedIcon } from '../../shared/content';
 import { useContent } from '../content/ContentContext';
+import { linkTo, ownSection } from '../lib/links';
 import { SectionHeading } from './ui';
 
 export const FEATURED_ICON: Record<FeaturedIcon, LucideIcon> = {
@@ -25,9 +26,7 @@ export function Blogs() {
           return (
             <a
               key={href + title}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
+              {...linkTo(href)}
               className="group flex w-full items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(15,34,58,0.06),0_4px_12px_-6px_rgba(15,34,58,0.12)] ring-1 ring-slate-200 transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(15,34,58,0.06),0_12px_24px_-12px_rgba(13,71,161,0.35)] hover:ring-blue-300"
             >
               <span className="flex min-w-0 items-center gap-3">
@@ -39,10 +38,14 @@ export function Blogs() {
                   <span className="block truncate text-xs text-slate-600 sm:text-sm">{detail}</span>
                 </span>
               </span>
-              <ExternalLink
-                className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
-                aria-label="Abre en otra pestaña"
-              />
+              {ownSection(href) ? (
+                <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700" aria-hidden="true" />
+              ) : (
+                <ExternalLink
+                  className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
+                  aria-label="Abre en otra pestaña"
+                />
+              )}
             </a>
           );
         })}

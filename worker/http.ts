@@ -14,6 +14,7 @@ export interface Env {
   // Límites por IP del cortafuegos (worker/guard.ts), definidos en wrangler.jsonc.
   LIMITE_LECTURA?: RateLimit;
   LIMITE_ESCRITURA?: RateLimit;
+  LIMITE_FOTOS?: RateLimit;
 }
 
 export const MINUTE = 60_000;
@@ -33,6 +34,16 @@ export const jsonText = (body: string, status = 200, cache = 'no-store') =>
 export const json = (data: unknown, status = 200, cache = 'no-store') => jsonText(JSON.stringify(data), status, cache);
 
 export const fail = (error: string, status = 400) => json({ error }, status);
+
+// La página del sitio, para /admin y para direcciones que no existen.
+export async function sitePage(request: Request, env: Env) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return fail('Método no permitido.', 405);
+  const page = await env.ASSETS.fetch(new Request(new URL('/', request.url), { method: request.method }));
+  const response = new Response(page.body, page);
+  response.headers.set('cache-control', 'no-store');
+  response.headers.set('x-robots-tag', 'noindex, nofollow');
+  return response;
+}
 
 export const sameOrigin = (request: Request) => request.headers.get('Origin') === new URL(request.url).origin;
 
@@ -64,9 +75,13 @@ let cachedKey: CryptoKey | null = null;
 // Clave secreta de firmas. La genera y la guarda el propio servidor; nunca sale por la API.
 export async function signingKey(env: Env) {
   if (cachedKey) return cachedKey;
-  const random = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
-  await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('hmac', ?)`).bind(random).run();
-  const row = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'hmac'`).first<{ value: string }>();
+  const read = () => env.DB.prepare(`SELECT value FROM settings WHERE key = 'hmac'`).first<{ value: string }>();
+  let row = await read();
+  if (!row) {
+    const random = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('hmac', ?)`).bind(random).run();
+    row = await read();
+  }
   if (!row) throw new Error('sin clave de firmas');
   cachedKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(row.value), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return cachedKey;
@@ -100,7 +115,15 @@ export async function readSettings(env: Env): Promise<Settings> {
   };
 }
 
+// Para las visitas: los ajustes se recuerdan 15 segundos y no se consultan en cada pedido.
+let recent: { at: number; settings: Settings } | null = null;
+export async function recentSettings(env: Env) {
+  if (!recent || Date.now() - recent.at > 15_000) recent = { at: Date.now(), settings: await readSettings(env) };
+  return recent.settings;
+}
+
 export async function writeSettings(env: Env, settings: Settings) {
+  recent = null;
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO settings (key, value) VALUES ('comments_open', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,

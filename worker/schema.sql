@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS comments (
   status TEXT NOT NULL DEFAULT 'visible'
 );
 CREATE INDEX IF NOT EXISTS idx_comments_list ON comments(status, parent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_comments_page ON comments(parent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_visitor ON comments(visitor, created_at);
 CREATE INDEX IF NOT EXISTS idx_comments_fingerprint ON comments(fingerprint, created_at);
 CREATE INDEX IF NOT EXISTS idx_comments_owner ON comments(owner);
@@ -119,3 +120,11 @@ CREATE TABLE IF NOT EXISTS news_reactions (
   PRIMARY KEY (post_id, visitor)
 );
 CREATE INDEX IF NOT EXISTS idx_news_reactions_device ON news_reactions(device, created_at);
+
+-- Total de reacciones por aviso y emoji.
+CREATE TABLE IF NOT EXISTS news_reaction_counts (
+  post_id INTEGER NOT NULL,
+  emoji TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (post_id, emoji)
+);

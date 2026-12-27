@@ -1,7 +1,7 @@
 // Fotos del carrusel de la portada. El panel las sube ya comprimidas y el contenido guarda su número.
 // Se leen en /api/media/:id. Las que ya no salen en el contenido ni en su historial se borran al subir otra.
 import { NEWS_IMAGE_BYTES, NEWS_IMAGE_SIDE } from '../shared/news';
-import { DAY, fail, json, type Env } from './http';
+import { DAY, MINUTE, fail, json, type Env } from './http';
 
 const MEDIA_MAX = 80; // entre las que están en uso y las del historial
 
@@ -37,10 +37,48 @@ export async function readPhoto(request: Request) {
   return { photo: { w, h, bytes, mime } };
 }
 
-export const photoResponse = (row: { mime: string; data: ArrayBuffer | number[] }) =>
-  new Response(new Uint8Array(row.data as ArrayBuffer), {
+// Las fotos más vistas quedan en memoria: si entra mucha gente, la base de datos no las lee una vez por persona.
+const PHOTOS_BYTES = 16 * 1024 * 1024;
+const PHOTOS_MS = 10 * MINUTE;
+interface Photo {
+  mime: string;
+  bytes: Uint8Array;
+  at: number;
+}
+const photos = new Map<string, Photo>();
+let photosBytes = 0;
+
+function dropPhoto(name: string) {
+  photosBytes -= photos.get(name)?.bytes.length ?? 0;
+  photos.delete(name);
+}
+
+export const forgetPhotos = () => {
+  photos.clear();
+  photosBytes = 0;
+};
+
+export async function readStored(name: string, read: () => Promise<{ mime: string; data: ArrayBuffer | number[] } | null>) {
+  const saved = photos.get(name);
+  if (saved && Date.now() - saved.at < PHOTOS_MS) return saved;
+  const row = await read();
+  dropPhoto(name);
+  if (!row) return null;
+  const photo = { mime: row.mime, bytes: new Uint8Array(row.data as ArrayBuffer), at: Date.now() };
+  photos.set(name, photo);
+  photosBytes += photo.bytes.length;
+  // Se van primero las que entraron antes.
+  for (const old of photos.keys()) {
+    if (photosBytes <= PHOTOS_BYTES) break;
+    dropPhoto(old);
+  }
+  return photo;
+}
+
+export const photoResponse = (photo: Photo) =>
+  new Response(photo.bytes, {
     headers: {
-      'content-type': row.mime,
+      'content-type': photo.mime,
       // El id nunca se reutiliza: la foto no cambia.
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
@@ -55,10 +93,12 @@ export async function handleMedia(request: Request, env: Env) {
   const id = /^\/api\/media\/(\d{1,9})$/.exec(new URL(request.url).pathname)?.[1];
   if (!id) return fail('No encontrado.', 404);
   await ensureMedia(env);
-  const row = await env.DB.prepare(`SELECT mime, data FROM site_media WHERE id = ?`)
-    .bind(Number(id))
-    .first<{ mime: string; data: ArrayBuffer | number[] }>();
-  return row ? photoResponse(row) : fail('No encontrado.', 404);
+  const photo = await readStored(`sitio-${id}`, () =>
+    env.DB.prepare(`SELECT mime, data FROM site_media WHERE id = ?`)
+      .bind(Number(id))
+      .first<{ mime: string; data: ArrayBuffer | number[] }>(),
+  );
+  return photo ? photoResponse(photo) : fail('No encontrado.', 404);
 }
 
 // POST /api/admin/media

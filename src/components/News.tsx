@@ -6,6 +6,8 @@ import { REACTIONS } from '../../shared/comments';
 import { inUse } from '../lib/active';
 import { announceContentVersion } from '../lib/live';
 import { getCaracasDateKey } from '../lib/dates';
+import { linkTo } from '../lib/links';
+import { fetchIn } from '../lib/net';
 import { Emoji } from './Emoji';
 import { ReactionBar } from './Reactions';
 
@@ -41,9 +43,7 @@ export function NewsText({ text }: { text: string }) {
           return (
             <a
               key={i}
-              href={part.href}
-              target="_blank"
-              rel="noopener noreferrer"
+              {...linkTo(part.href)}
               className="font-bold text-brand-700 underline decoration-brand-700/30 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-brand-700"
             >
               {part.text}
@@ -317,7 +317,7 @@ const SYNC_EVERY = 30_000;
 export const NEWS_CHANNEL = 'cronograma-novedades';
 
 async function getNews(cursor?: number): Promise<NewsPage> {
-  const res = await fetch(`/api/news${cursor ? `?antes=${cursor}` : ''}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
+  const res = await fetchIn(`/api/news${cursor ? `?antes=${cursor}` : ''}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
   if (!res.ok) throw new Error(String(res.status));
   const page = (await res.json()) as NewsPage;
   if (page.contentVersion) announceContentVersion(page.contentVersion);
@@ -362,10 +362,13 @@ export function useNews(): NewsState {
   // Actualización silenciosa: trae la primera página y conserva las más viejas que ya se habían cargado.
   // Así se ven al momento los avisos nuevos, los editados, los fijados y los borrados, sin recargar.
   const lastSync = useRef(0);
+  // Si el servidor falla varias veces seguidas, se pregunta cada vez menos para no cargarlo más.
+  const failures = useRef(0);
   const sync = useCallback(async () => {
     lastSync.current = Date.now();
     try {
       const first = await getNews();
+      failures.current = 0;
       setError(false);
       setPage(prev => {
         if (!prev) return first;
@@ -375,7 +378,8 @@ export function useNews(): NewsState {
         return { ...first, posts: [...first.posts, ...older], nextCursor: older.length > 0 ? prev.nextCursor : first.nextCursor };
       });
     } catch {
-      // Sin conexión: se intenta de nuevo en la próxima vuelta.
+      // Sin conexión: se intenta de nuevo más tarde.
+      failures.current = Math.min(failures.current + 1, 4);
     }
   }, []);
 
@@ -388,7 +392,8 @@ export function useNews(): NewsState {
   // Si el panel está abierto en este mismo navegador, avisa al instante de cada cambio.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (inUse()) void sync();
+      // El margen de un segundo es porque el reloj del navegador no es exacto.
+      if (inUse() && Date.now() - lastSync.current > SYNC_EVERY * 2 ** failures.current - 1000) void sync();
     }, SYNC_EVERY);
     const onVisibility = () => {
       if (!document.hidden && Date.now() - lastSync.current > 30_000) void sync();

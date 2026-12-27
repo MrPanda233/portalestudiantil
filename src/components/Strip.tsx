@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Bell, CalendarDays, FileText, Link2, Megaphone, Pause, Play, Video, type LucideIcon } from 'lucide-react';
 import type { StripIcon, StripItem, StripSpeed } from '../../shared/content';
+import { linkTo } from '../lib/links';
 
 export const STRIP_ICON: Record<StripIcon, { Icon: LucideIcon; label: string }> = {
   megaphone: { Icon: Megaphone, label: 'Megáfono' },
@@ -34,9 +35,7 @@ function Items({ items, copy = false }: { items: StripItem[]; copy?: boolean }) 
           <li key={i}>
             {item.url ? (
               <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...linkTo(item.url)}
                 tabIndex={copy ? -1 : undefined}
                 className={`${box} underline decoration-white/40 underline-offset-4 hover:decoration-white focus-visible:outline-offset-[-4px] focus-visible:outline-white`}
               >

@@ -14,7 +14,7 @@ import { REACTIONS } from '../shared/comments';
 import { readVisitor } from './comments';
 import { currentVersion } from './content';
 import { DAY, MINUTE, countSince, fail, json, readJson, sameOrigin, signingKey, type Env } from './http';
-import { photoResponse, readPhoto } from './media';
+import { forgetPhotos, photoResponse, readPhoto, readStored } from './media';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, created_at INTEGER NOT NULL, edited_at INTEGER, pinned INTEGER NOT NULL DEFAULT 0, author TEXT NOT NULL)`,
@@ -24,6 +24,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_news_media_post ON news_media(post_id, position)`,
   `CREATE TABLE IF NOT EXISTS news_reactions (post_id INTEGER NOT NULL, visitor TEXT NOT NULL, device TEXT NOT NULL, emoji TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (post_id, visitor))`,
   `CREATE INDEX IF NOT EXISTS idx_news_reactions_device ON news_reactions(device, created_at)`,
+  // Total por aviso y emoji: la lista lee estos números y no recorre todas las reacciones en cada visita.
+  `CREATE TABLE IF NOT EXISTS news_reaction_counts (post_id INTEGER NOT NULL, emoji TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (post_id, emoji))`,
+  `INSERT OR IGNORE INTO news_reaction_counts (post_id, emoji, n) SELECT post_id, emoji, COUNT(*) FROM news_reactions WHERE NOT EXISTS (SELECT 1 FROM news_reaction_counts) GROUP BY post_id, emoji`,
 ];
 
 let ready = false;
@@ -53,7 +56,7 @@ async function countReactions(env: Env, ids: number[]) {
   const byPost = new Map<number, Record<string, number>>();
   if (ids.length === 0) return byPost;
   const { results } = await env.DB.prepare(
-    `SELECT post_id, emoji, COUNT(*) AS n FROM news_reactions WHERE post_id IN (${ids.map(() => '?').join(',')}) GROUP BY post_id, emoji`,
+    `SELECT post_id, emoji, n FROM news_reaction_counts WHERE post_id IN (${ids.map(() => '?').join(',')})`,
   )
     .bind(...ids)
     .all<{ post_id: number; emoji: string; n: number }>();
@@ -121,6 +124,22 @@ export const forgetFirstNewsPage = () => {
   firstPage = null;
 };
 
+async function publicFirstPage(env: Env) {
+  const saved = firstPage;
+  if (saved && Date.now() - saved.at <= MEMORY_MS) return saved.page;
+  // Igual que el contenido: una visita revisa y las demás reciben la copia que ya está.
+  if (saved) saved.at = Date.now();
+  try {
+    const [page, contentVersion] = await Promise.all([listNews(env, null), currentVersion(env)]);
+    firstPage = { at: Date.now(), page: { ...page, contentVersion } };
+    return firstPage.page;
+  } catch (error) {
+    if (!saved) throw error;
+    console.error('novedades', error);
+    return saved.page;
+  }
+}
+
 // POST /api/news/:id/reaction. Quien reacciona se reconoce por la misma cookie de los comentarios.
 const REACTION_LIMIT = { max: 60, window: 10 * MINUTE }; // por equipo: varias personas pueden compartir la red
 
@@ -154,6 +173,12 @@ async function setReaction(request: Request, env: Env, postId: number) {
       .bind(postId, visitor.session, visitor.device, emoji, now)
       .run();
   }
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM news_reaction_counts WHERE post_id = ?`).bind(postId),
+    env.DB.prepare(
+      `INSERT INTO news_reaction_counts (post_id, emoji, n) SELECT post_id, emoji, COUNT(*) FROM news_reactions WHERE post_id = ? GROUP BY post_id, emoji`,
+    ).bind(postId),
+  ]);
   const reactions = (await countReactions(env, [postId])).get(postId) ?? {};
   // Se corrige la copia en memoria, para que la próxima revisión no traiga el número viejo.
   const cached = firstPage && [...firstPage.page.pinned, ...firstPage.page.posts].find(p => p.id === postId);
@@ -174,22 +199,19 @@ export async function handlePublicNews(request: Request, env: Env) {
     if (cursor) return json(await listNews(env, cursor), 200, 'no-cache');
     // La revisión periódica de novedades también dice la versión del contenido. Así el sitio abierto se
     // entera de los cambios del panel sin hacer otro pedido aparte.
-    if (!firstPage || Date.now() - firstPage.at > MEMORY_MS) {
-      const [page, contentVersion] = await Promise.all([listNews(env, null), currentVersion(env)]);
-      firstPage = { at: Date.now(), page: { ...page, contentVersion } };
-    }
-    return json(firstPage.page, 200, 'no-cache');
+    return json(await publicFirstPage(env), 200, 'no-cache');
   }
 
   const id = /^\/api\/news\/media\/(\d{1,12})$/.exec(pathname)?.[1];
   if (!id) return fail('No encontrado.', 404);
   await ensureNews(env);
   // Solo se sirven fotos de avisos publicados.
-  const row = await env.DB.prepare(`SELECT mime, data FROM news_media WHERE id = ? AND post_id IS NOT NULL`)
-    .bind(Number(id))
-    .first<{ mime: string; data: ArrayBuffer | number[] }>();
-  if (!row) return fail('No encontrado.', 404);
-  return photoResponse(row);
+  const photo = await readStored(`aviso-${id}`, () =>
+    env.DB.prepare(`SELECT mime, data FROM news_media WHERE id = ? AND post_id IS NOT NULL`)
+      .bind(Number(id))
+      .first<{ mime: string; data: ArrayBuffer | number[] }>(),
+  );
+  return photo ? photoResponse(photo) : fail('No encontrado.', 404);
 }
 
 // Panel
@@ -339,8 +361,10 @@ export async function adminNews(
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM news_media WHERE post_id = ?`).bind(postId),
       env.DB.prepare(`DELETE FROM news_reactions WHERE post_id = ?`).bind(postId),
+      env.DB.prepare(`DELETE FROM news_reaction_counts WHERE post_id = ?`).bind(postId),
       env.DB.prepare(`DELETE FROM news WHERE id = ?`).bind(postId),
     ]);
+    forgetPhotos();
     await log('Eliminó una novedad', preview(current.body, current.images.length));
     return json({ ok: true });
   }
