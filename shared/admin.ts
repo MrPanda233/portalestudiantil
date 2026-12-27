@@ -1,5 +1,7 @@
 // Tipos de la API del panel de administración (/api/admin/*).
 
+import type { SiteContent } from './content';
+
 export const PASSWORD_MIN = 10;
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 
@@ -12,6 +14,7 @@ export interface AdminMe {
   user: AdminUser | null;
   hasAdmin: boolean;
   setupReady: boolean; // el código de instalación está configurado en Cloudflare
+  content?: SiteContent; // solo si se pide y hay sesión
 }
 
 export type CommentFilter = 'todos' | 'reportados' | 'ocultos' | 'eliminados';

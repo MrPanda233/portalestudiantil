@@ -24,7 +24,9 @@ import {
   type OtherSession,
   type SessionInfo,
 } from '../shared/admin';
-import { ContentError, validateContent } from '../shared/content';
+import { waitUntil } from 'cloudflare:workers';
+import { DEFAULT_CONTENT } from '../shared/default-content';
+import { ContentError, validateContent, type SiteContent } from '../shared/content';
 import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
 import { uploadMedia } from './media';
@@ -177,23 +179,40 @@ async function createSession(request: Request, env: Env, username: string, ipHas
   return { cookie: cookieHeader(request, token, SESSION_TTL / 1000) };
 }
 
+interface SessionRow {
+  username: string;
+  expires_at: number;
+  last_seen: number;
+  name: string;
+}
+
+const sessionQuery = (tokenHash: string, env: Env) =>
+  env.DB.prepare(
+    `SELECT s.username, s.expires_at, s.last_seen, a.name FROM admin_sessions s JOIN admins a ON a.username = s.username WHERE s.token_hash = ?`,
+  ).bind(tokenHash);
+
 async function readSession(request: Request, env: Env): Promise<Session | null> {
   const token = readCookie(request);
   if (!token) return null;
   const tokenHash = await sha256(token);
-  const now = Date.now();
-  const row = await env.DB.prepare(
-    `SELECT s.username, s.expires_at, s.last_seen, a.name FROM admin_sessions s JOIN admins a ON a.username = s.username WHERE s.token_hash = ?`,
-  )
-    .bind(tokenHash)
-    .first<{ username: string; expires_at: number; last_seen: number; name: string }>();
+  return checkSession(await sessionQuery(tokenHash, env).first<SessionRow>(), tokenHash, env);
+}
+
+async function checkSession(row: SessionRow | null, tokenHash: string, env: Env): Promise<Session | null> {
   if (!row) return null;
+  const now = Date.now();
   if (row.expires_at < now || row.last_seen < now - SESSION_IDLE) {
     await env.DB.prepare(`DELETE FROM admin_sessions WHERE token_hash = ?`).bind(tokenHash).run();
     return null;
   }
   if (now - row.last_seen > MINUTE) {
-    await env.DB.prepare(`UPDATE admin_sessions SET last_seen = ? WHERE token_hash = ?`).bind(now, tokenHash).run();
+    // La hora de uso se anota después de responder.
+    waitUntil(
+      env.DB.prepare(`UPDATE admin_sessions SET last_seen = ? WHERE token_hash = ?`)
+        .bind(now, tokenHash)
+        .run()
+        .catch(error => console.error('sesión', error)),
+    );
   }
   return { user: { username: row.username, name: row.name }, tokenHash };
 }
@@ -236,8 +255,22 @@ const recordAttempt = (env: Env, ipHash: string, kind: string, ok: boolean) =>
 
 const cleanUsername = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
-async function hasAdmin(env: Env) {
-  return Boolean(await env.DB.prepare(`SELECT 1 FROM admins LIMIT 1`).first());
+// Quién entró y, si se pide, el contenido: todo en un solo viaje a la base de datos.
+async function readMe(request: Request, env: Env, withContent: boolean): Promise<AdminMe> {
+  const token = readCookie(request);
+  const tokenHash = token ? await sha256(token) : '';
+  const [admins, sessionRows, contentRows] = await env.DB.batch([
+    env.DB.prepare(`SELECT 1 FROM admins LIMIT 1`),
+    sessionQuery(tokenHash, env),
+    ...(token && withContent ? [env.DB.prepare(`SELECT data FROM content WHERE id = 1`)] : []),
+  ]);
+  const session = token ? await checkSession((sessionRows.results[0] as SessionRow | undefined) ?? null, tokenHash, env) : null;
+  const me: AdminMe = { user: session?.user ?? null, hasAdmin: admins.results.length > 0, setupReady: setupReady(env) };
+  if (session && contentRows) {
+    const row = contentRows.results[0] as { data: string } | undefined;
+    me.content = row ? (JSON.parse(row.data) as SiteContent) : DEFAULT_CONTENT;
+  }
+  return me;
 }
 
 const setupReady = (env: Env) => typeof env.ADMIN_SETUP_CODE === 'string' && env.ADMIN_SETUP_CODE.length >= 16;
@@ -527,14 +560,15 @@ async function activity(env: Env): Promise<LogEntry[]> {
 }
 
 async function stats(env: Env): Promise<AdminStats> {
-  const row = await env.DB.prepare(
+  const counts = env.DB.prepare(
     `SELECT
                 SUM(CASE WHEN status = 'visible' THEN 1 ELSE 0 END) AS visible,
                 SUM(CASE WHEN status = 'visible' AND EXISTS (SELECT 1 FROM reports r WHERE r.comment_id = comments.id) THEN 1 ELSE 0 END) AS reported,
                 SUM(CASE WHEN status = 'hidden' THEN 1 ELSE 0 END) AS hidden
               FROM comments`,
   ).first<{ visible: number | null; reported: number | null; hidden: number | null }>();
-  const [lastSave] = (await history(env)).filter(h => h.savedBy !== 'sistema');
+  const [row, saves] = await Promise.all([counts, history(env)]);
+  const [lastSave] = saves.filter(h => h.savedBy !== 'sistema');
   return { visible: row?.visible ?? 0, reported: row?.reported ?? 0, hidden: row?.hidden ?? 0, lastSave: lastSave ?? null };
 }
 
@@ -702,7 +736,21 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
 export async function handleAdmin(request: Request, env: Env, key: CryptoKey) {
   // Sin puerta abierta, el panel no existe.
   if (!(await doorOpen(request, key, env))) return fail('No encontrado.', 404);
-  await ensureSchema(env);
+  if (request.method !== 'GET') {
+    await ensureSchema(env);
+    return adminRoute(request, env, key);
+  }
+  // Al leer no se revisan las tablas de antemano: solo si falta alguna se crean y se repite.
+  try {
+    return await adminRoute(request, env, key);
+  } catch (error) {
+    if (schemaReady || !String(error).includes('no such table')) throw error;
+    await ensureSchema(env);
+    return adminRoute(request, env, key);
+  }
+}
+
+async function adminRoute(request: Request, env: Env, key: CryptoKey) {
   const url = new URL(request.url);
   const parts = url.pathname.split('/').filter(Boolean).slice(2);
   if (parts.length > 3) return fail('No encontrado.', 404);
@@ -717,11 +765,7 @@ export async function handleAdmin(request: Request, env: Env, key: CryptoKey) {
     if (!isPhoto && !request.headers.get('content-type')?.startsWith('application/json')) return fail('Formato no permitido.', 415);
   }
 
-  if (method === 'GET' && parts[0] === 'me') {
-    const session = await readSession(request, env);
-    const me: AdminMe = { user: session?.user ?? null, hasAdmin: await hasAdmin(env), setupReady: setupReady(env) };
-    return json(me);
-  }
+  if (method === 'GET' && parts[0] === 'me') return json(await readMe(request, env, url.searchParams.has('contenido')));
   if (method === 'GET' && parts[0] === 'captcha' && parts.length === 1) return json(await createChallenge(key, 'admin'));
   if (method === 'POST' && parts[0] === 'login') return login(request, env, key);
   if (method === 'POST' && parts[0] === 'setup') return setup(request, env, key);

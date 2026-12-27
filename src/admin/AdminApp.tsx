@@ -2,6 +2,7 @@
 // No hay ningún enlace a esta página desde el sitio público, y su código solo se descarga aquí.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { lazyPage } from '../lib/lazy';
+import { takeStart } from '../lib/panelStart';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
 import {
   CalendarDays,
@@ -29,7 +30,7 @@ import {
 } from 'lucide-react';
 import { PASSWORD_MIN, type AdminMe, type AdminUser } from '../../shared/admin';
 import { ContentError, validateContent, type SiteContent } from '../../shared/content';
-import { ApiError, api } from './api';
+import { ApiError, api, readAnswer } from './api';
 import { Captcha, type CaptchaValue } from './Captcha';
 import { Clock } from './Greeting';
 import { EXPIRED_ELSEWHERE, SessionGuard } from './SessionGuard';
@@ -314,7 +315,17 @@ function Toast({ toast }: { toast: ToastState }) {
 
 const RESCUE_KEY = 'panel-cambios-sin-guardar';
 
-function Dashboard({ user, onOut, note }: { user: AdminUser; onOut: (reason?: string) => void; note?: string }) {
+function Dashboard({
+  user,
+  ready,
+  onOut,
+  note,
+}: {
+  user: AdminUser;
+  ready?: SiteContent; // contenido que ya llegó junto con la sesión
+  onOut: (reason?: string) => void;
+  note?: string;
+}) {
   const [section, setSection] = useState<SectionId>(sectionFromHash);
   const [saved, setSaved] = useState<SiteContent | null>(null);
   const [draft, setDraft] = useState<SiteContent | null>(null);
@@ -356,10 +367,12 @@ function Dashboard({ user, onOut, note }: { user: AdminUser; onOut: (reason?: st
     [notify, expire],
   );
 
+  const readyRef = useRef(ready);
   const load = useCallback(async () => {
     setLoadError('');
     try {
-      const { content } = await api<{ content: SiteContent }>('content');
+      const content = readyRef.current ?? (await api<{ content: SiteContent }>('content')).content;
+      readyRef.current = undefined;
       setSaved(content);
       setDraft(content);
       setConflict(null);
@@ -813,7 +826,8 @@ export default function AdminApp() {
     robots.name = 'robots';
     robots.content = 'noindex, nofollow';
     document.head.appendChild(robots);
-    api<AdminMe>('me')
+    const start = takeStart();
+    (start ? readAnswer<AdminMe>(start) : api<AdminMe>('me?contenido'))
       .then(setMe)
       .catch(err => setError(err instanceof Error ? err.message : 'No se pudo conectar.'));
   }, []);
@@ -838,7 +852,7 @@ export default function AdminApp() {
     setForgot(false);
     setNotice(undefined);
     setNote(welcome);
-    setMe({ ...me, hasAdmin: true, user });
+    setMe({ ...me, hasAdmin: true, user, content: undefined });
   };
   if (!me.user) {
     if (!me.hasAdmin) return <Setup me={me} onIn={signIn} />;
@@ -848,10 +862,11 @@ export default function AdminApp() {
   return (
     <Dashboard
       user={me.user}
+      ready={me.content}
       note={note}
       onOut={reason => {
         setNotice(reason);
-        setMe({ ...me, user: null });
+        setMe({ ...me, user: null, content: undefined });
       }}
     />
   );

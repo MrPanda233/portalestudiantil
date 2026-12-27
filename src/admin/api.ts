@@ -11,15 +11,21 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await fetch(`/api/admin/${path}`, {
-    method: options.method ?? 'GET',
-    credentials: 'same-origin',
-    headers:
-      options.body !== undefined || (options.method && options.method !== 'GET')
-        ? { 'content-type': 'application/json', accept: 'application/json' }
-        : { accept: 'application/json' },
-    body: options.body !== undefined ? JSON.stringify(options.body) : options.method && options.method !== 'GET' ? '{}' : undefined,
-  }).catch(() => {
+  return readAnswer<T>(
+    fetch(`/api/admin/${path}`, {
+      method: options.method ?? 'GET',
+      credentials: 'same-origin',
+      headers:
+        options.body !== undefined || (options.method && options.method !== 'GET')
+          ? { 'content-type': 'application/json', accept: 'application/json' }
+          : { accept: 'application/json' },
+      body: options.body !== undefined ? JSON.stringify(options.body) : options.method && options.method !== 'GET' ? '{}' : undefined,
+    }),
+  );
+}
+
+export async function readAnswer<T>(request: Promise<Response>): Promise<T> {
+  const response = await request.catch(() => {
     throw new ApiError('Sin conexión. Revisa tu internet e intenta de nuevo.', 0);
   });
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;

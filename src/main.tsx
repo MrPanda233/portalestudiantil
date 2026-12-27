@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { lazyPage } from './lib/lazy';
+import { panelUsed, rememberPanel, startPanel } from './lib/panelStart';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { Recover } from './components/Recover';
@@ -32,8 +33,14 @@ const showAdmin = () =>
   );
 
 if (isAdmin) {
-  fetch('/api/admin/me', { credentials: 'same-origin', cache: 'no-store' })
+  if (panelUsed()) {
+    // Si alguna descarga falla aquí, se repite al abrir el panel.
+    import('./admin/AdminApp').catch(() => {});
+    import('./admin/sections/Overview').catch(() => {});
+  }
+  startPanel()
     .then(res => {
+      if (res.ok || res.status === 404) rememberPanel(res.ok);
       if (res.status === 404) {
         window.history.replaceState(null, '', '/');
         showSite();
