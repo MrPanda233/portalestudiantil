@@ -1,5 +1,5 @@
 // Moderación de comentarios y ajustes (abrir o cerrar, límite de reportes). Se aplica al momento.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EyeOff, Flag, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import type { AdminComment, AdminCommentsPage, AdminSettings, CommentFilter } from '../../../shared/admin';
 import { api, dateTime } from '../api';
@@ -89,11 +89,20 @@ export default function Comments({ onError }: { onError: (err: unknown) => void 
   const [working, setWorking] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
+  // Al entrar se ven primero los reportados; si no hay ninguno, se pasa a todos.
+  const opening = useRef(true);
+
   const load = useCallback(
     async (cursor?: number) => {
       setLoading(true);
       try {
         const data = await api<AdminCommentsPage>(`comments?filtro=${filter}${cursor ? `&cursor=${cursor}` : ''}`);
+        const nothingReported = opening.current && filter === 'reportados' && data.counts.reportados === 0;
+        opening.current = false;
+        if (nothingReported) {
+          setFilter('todos');
+          return;
+        }
         setPage(prev => (cursor && prev ? { ...data, comments: [...prev.comments, ...data.comments] } : data));
       } catch (err) {
         onError(err);
