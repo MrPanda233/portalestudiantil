@@ -10,6 +10,9 @@ import { Badge, Button, ColorPicker, DeleteButton, Empty, Panel, SectionTitle, T
 
 type ListKey = 'advisors' | 'central';
 
+// Con más carreras que estas, la fila cerrada dice solo cuántas son. El detalle está al abrirla.
+const MAX_CAREER_BADGES = 2;
+
 interface Use {
   career: string; // id de la carrera
   short: string;
@@ -177,18 +180,24 @@ function PersonRow({
 
   const summary = (
     <>
-      {groups.map(g => (
-        <Badge key={g.career} tone="blue">
-          {g.career} · {g.items.length}
-        </Badge>
-      ))}
+      {groups.length > MAX_CAREER_BADGES ? (
+        <span className="inline-flex" title={groups.map(g => `${g.career}: ${g.items.length}`).join(', ')}>
+          <Badge tone="blue">En {groups.length} carreras</Badge>
+        </span>
+      ) : (
+        groups.map(g => (
+          <Badge key={g.career} tone="blue">
+            {g.career} · {g.items.length}
+          </Badge>
+        ))
+      )}
       {isAdvisor && codes.length > 0 && <Badge>{codes.length} en su carga</Badge>}
       {used.length === 0 && codes.length === 0 && <Badge>Sin uso</Badge>}
     </>
   );
 
   return (
-    <li className="py-1">
+    <li className="@container py-1">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -198,10 +207,10 @@ function PersonRow({
         >
           <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold text-ink">{p.name || 'Sin nombre'}</span>
-            <span className="block truncate text-xs text-slate-500">{p.email ?? 'Correo por confirmar'}</span>
+            <span className="block text-sm font-bold text-ink wrap-anywhere">{p.name || 'Sin nombre'}</span>
+            <span className="block text-xs text-slate-500 wrap-anywhere">{p.email ?? 'Correo por confirmar'}</span>
           </span>
-          <span className="hidden flex-wrap justify-end gap-1 sm:flex">{summary}</span>
+          <span className="hidden shrink-0 items-center justify-end gap-1 @lg:flex">{summary}</span>
           {warnings > 0 && (
             <span title="Hay diferencias entre su carga académica y el sitio">
               <Badge tone="amber">
@@ -222,8 +231,8 @@ function PersonRow({
         />
       </div>
 
-      {/* En el teléfono el resumen va debajo del nombre. */}
-      {!open && <div className="flex flex-wrap gap-1 pb-2 pl-8 empty:hidden sm:hidden">{summary}</div>}
+      {/* Si la fila es angosta, el resumen va debajo del nombre. */}
+      {!open && <div className="flex flex-wrap gap-1 pb-2 pl-8 empty:hidden @lg:hidden">{summary}</div>}
 
       {open && (
         <div className="mb-3 mt-1 space-y-4 rounded-xl bg-slate-50 p-4 ring-1 ring-inset ring-slate-200">
