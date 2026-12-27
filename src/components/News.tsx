@@ -238,7 +238,7 @@ export function NewsBubble({
   const shown = photos ?? photosOf(post.images);
   return (
     <article
-      className={`relative max-w-2xl rounded-2xl rounded-tl-md bg-white shadow-[0_1px_2px_rgba(15,34,58,0.06)] ring-1 ${fresh ? 'ring-blue-300' : 'ring-slate-200'}`}
+      className={`relative rounded-2xl rounded-tl-md bg-white shadow-[0_1px_2px_rgba(15,34,58,0.06)] ring-1 ${fresh ? 'ring-blue-300' : 'ring-slate-200'}`}
     >
       {post.pinned && (
         <p className="inline-flex items-center gap-1 px-4 pt-3 text-xs font-bold text-amber-800">
@@ -469,7 +469,7 @@ export function News({ news, today }: { news: NewsState; today: string }) {
   }
 
   return (
-    <section aria-labelledby="novedades-titulo" className="mx-auto max-w-3xl">
+    <section aria-labelledby="novedades-titulo" className="mx-auto max-w-2xl">
       <div className="mb-6 flex items-center gap-3.5 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-800 text-white">
           <Megaphone className="h-5 w-5" aria-hidden="true" />
@@ -484,7 +484,7 @@ export function News({ news, today }: { news: NewsState; today: string }) {
       {!page && !error && (
         <div className="space-y-3" aria-busy="true" aria-label="Cargando novedades">
           {[0, 1, 2].map(i => (
-            <div key={i} className="h-24 max-w-2xl animate-pulse rounded-2xl rounded-tl-md bg-white ring-1 ring-slate-200" />
+            <div key={i} className="h-24 animate-pulse rounded-2xl rounded-tl-md bg-white ring-1 ring-slate-200" />
           ))}
         </div>
       )}

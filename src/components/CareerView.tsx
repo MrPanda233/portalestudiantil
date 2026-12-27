@@ -1,22 +1,11 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import {
-  CalendarClock,
-  CalendarDays,
-  Download,
-  Eye,
-  FolderDown,
-  Globe,
-  GraduationCap,
-  Info,
-  Link2,
-  ListChecks,
-  NotebookPen,
-} from 'lucide-react';
-import { planDownloadUrl, planViewUrl, worksToPublish, type Career, type Subject } from '../../shared/content';
+import { CalendarDays, Download, Eye, FolderDown, Globe, GraduationCap, Info, Link2, ListChecks } from 'lucide-react';
+import { planDownloadUrl, planViewUrl, type Career, type Subject } from '../../shared/content';
 import { NO_ADVISOR, useContent } from '../content/ContentContext';
 import { rememberCareer } from '../lib/enrollStore';
 import { NextAlert, ScheduleList } from './Schedule';
+import { WorkStatus } from './WorkStatus';
 import { Chips, CopyButton, EASE_OUT, EmailLink, SectionHeading, SubjectTag, useUi } from './ui';
 
 function SubjectRow({ subject }: { subject: Subject }) {
@@ -24,7 +13,6 @@ function SubjectRow({ subject }: { subject: Subject }) {
   const who = api.who(subject.advisor);
   const advisor = who?.person;
   const central = api.central(subject.central);
-  const works = worksToPublish(subject);
   return (
     <li className="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
       <div className="flex min-w-0 items-start gap-3">
@@ -54,23 +42,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
           ) : (
             <p className="mt-1 text-sm text-slate-500">{NO_ADVISOR}</p>
           )}
-          {subject.inPlan && (
-            <a
-              href="#adelantar"
-              className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100"
-            >
-              <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" /> El trabajo ya está en el plan: puedes adelantarlo
-            </a>
-          )}
-          {works.count > 0 && (
-            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-slate-700">
-              <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
-              <span>
-                <strong className="text-ink">{works.text}</strong> {works.count === 1 ? 'será publicado' : 'serán publicados'} según el
-                cronograma
-              </span>
-            </p>
-          )}
+          <WorkStatus subject={subject} link />
           {subject.note && (
             <p className="mt-1.5 flex max-w-2xl items-start gap-1.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs leading-relaxed text-blue-950">
               <Info className="mt-px h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" /> {subject.note}

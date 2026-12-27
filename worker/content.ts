@@ -14,6 +14,8 @@ const SECTION_NAMES: Partial<Record<keyof SiteContent, string>> = {
   careers: 'carreras',
   branches: 'ramas de carreras',
   enroll: 'qué puedo inscribir',
+  grades: 'nota final',
+  sameDates: 'asignaturas con las mismas fechas',
   advisors: 'asesores',
   central: 'correctores',
   evaluations: 'cronograma',

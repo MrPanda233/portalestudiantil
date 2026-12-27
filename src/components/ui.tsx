@@ -7,7 +7,7 @@ export const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 interface Ui {
   notify: (title: string, subtitle: string) => void;
-  copy: (text: string, label?: string) => void;
+  copy: (text: string, label?: string, detail?: string) => void;
   copied: string | null;
 }
 

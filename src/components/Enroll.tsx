@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowDown, ChevronDown, CircleAlert, Copy, ExternalLink, ListChecks, Lock, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ChevronDown, CircleAlert, Copy, ExternalLink, ListChecks, Lock, NotebookPen, Trash2 } from 'lucide-react';
 import { groupCareers, type Career } from '../../shared/content';
 import { ENROLL_INTRO, ENROLL_NOTE, careerEntries, freeCodes, outlook, skipped, type Option } from '../../shared/enroll';
 import { useContent } from '../content/ContentContext';
@@ -16,6 +16,8 @@ const NUMBERED = /^semestre\b/i;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const either = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(0, -1).join(', ')} o ${codes.at(-1)}`);
+
+const both = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(0, -1).join(', ')} y ${codes.at(-1)}`);
 
 const quietButton =
   'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 ring-1 ring-inset ring-blue-200 transition-colors hover:bg-blue-50 disabled:text-slate-500 disabled:ring-slate-200 disabled:hover:bg-transparent';
@@ -167,13 +169,24 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
   const available = now.open.length - now.open.filter(o => closed.has(o.subject.code)).length;
   const percent = career.totalUC > 0 ? Math.min(100, Math.round((now.uc / career.totalUC) * 100)) : 0;
 
+  // Separada por semestre y con renglones en blanco, para que se lea bien al pegarla en WhatsApp o en un correo.
   const copyList = () => {
-    const lines = pick.map(c => {
-      const { subject } = entries.get(c)!;
-      return `${c} ${subject.name}${subject.uc ? ` (${subject.uc} U.C.)` : ''}`;
-    });
-    copy([`${career.name} (${career.id})`, ...lines, `Total: ${load} U.C.`].join('\n'), 'Lista copiada');
+    const bySemester = new Map<string, string[]>();
+    for (const [code, { subject, semester }] of entries) {
+      if (!pick.includes(code)) continue;
+      const uc = subject.uc ? ` (${subject.uc} U.C.${free.has(code) ? ', no cuenta para el máximo' : ''})` : '';
+      bySemester.set(semester, [...(bySemester.get(semester) ?? []), `• ${code} - ${subject.name}${uc}`]);
+    }
+    const blocks = [
+      `ASIGNATURAS POR INSCRIBIR\n${career.name} (${career.id})`,
+      ...[...bySemester].map(([semester, lines]) => [semester.toUpperCase(), ...lines].join('\n')),
+      `TOTAL: ${plural(pick.length, 'asignatura', 'asignaturas')}, ${load} U.C.`,
+    ];
+    copy(blocks.join('\n\n'), 'Lista copiada', `${plural(pick.length, 'asignatura', 'asignaturas')}, ${load} U.C.`);
   };
+
+  // De las que piensa inscribir, las que ya tienen el trabajo en el plan de curso.
+  const ahead = [...entries.keys()].filter(c => pick.includes(c) && entries.get(c)!.subject.inPlan);
 
   const optionNotes = (o: Option) => (
     <>
@@ -400,6 +413,24 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
                     </button>
                   </div>
                 )}
+                <Fold open={ahead.length > 0}>
+                  <a
+                    href="#adelantar"
+                    className="group mt-2.5 flex min-h-11 items-center gap-2.5 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-950 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-100"
+                  >
+                    <NotebookPen className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      Puedes ir adelantando <strong className="tabular-nums">{both(ahead)}</strong>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 font-bold">
+                      Ver
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </a>
+                </Fold>
               </div>
               <ul className="divide-y divide-slate-100">
                 {now.open.map(o => (

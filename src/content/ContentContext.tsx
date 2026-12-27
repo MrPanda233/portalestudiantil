@@ -15,8 +15,8 @@ import {
   shareDates,
   type LapsoRange,
   type Career,
-  type Evaluation,
   type Person,
+  type SharedEvaluation,
   type SiteContent,
 } from '../../shared/content';
 import { COLOR_CLASSES, DEFAULT_COLOR } from '../lib/colors';
@@ -27,7 +27,7 @@ const STORAGE_KEY = 'contenido-v1';
 
 export const NO_ADVISOR = 'Asesor aún no publicado';
 
-export interface EvalView extends Evaluation {
+export interface EvalView extends SharedEvaluation {
   dateStr: string;
   due: string; // último día para entregar
   subject: string;

@@ -1,10 +1,11 @@
 // Entregas del cronograma: TP, TSP y objetivos, con su fecha y las carreras a las que aplican.
 import { useMemo, useState } from 'react';
-import { Copy, CopyPlus, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check as CheckIcon, Copy, CopyPlus, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   EVAL_KINDS,
   EVAL_KIND_LABEL,
   activeSubjects,
+  careersWith,
   isoWeek,
   lapsoList,
   lapsoOf,
@@ -15,20 +16,97 @@ import {
 } from '../../../shared/content';
 import { addDays, formatDate, getCaracasDateKey } from '../../lib/dates';
 import { DateField } from '../DateField';
+import { SameDates } from '../SameDates';
 import { Badge, Button, Check, DeleteButton, Empty, Panel, SectionTitle, Segmented, Select, Text, useDraft } from '../ui';
 
 // Asignaturas del semestre en curso de todas las carreras, sin repetir códigos.
 function subjectOptions(d: SiteContent) {
   const byCode = new Map<string, { name: string; careers: string[] }>();
-  for (const c of d.careers) {
-    for (const s of activeSubjects(c)) {
-      if (!s.code) continue;
-      const item = byCode.get(s.code) ?? { name: s.name, careers: [] };
-      item.careers.push(c.id);
-      byCode.set(s.code, item);
-    }
-  }
+  for (const c of d.careers)
+    for (const s of activeSubjects(c))
+      if (s.code && !byCode.has(s.code)) byCode.set(s.code, { name: s.name, careers: careersOf(d, s.code) });
   return byCode;
+}
+
+// Carreras que tienen ese código en su pensum, en cualquier semestre.
+const careersOf = (d: SiteContent, code: string) =>
+  careersWith(d, code)
+    .filter(c => c.code === code)
+    .map(c => c.career);
+
+// Las carreras salen solas del pensum. Solo se eligen a mano cuando algunas llevan otra fecha.
+function CareersField({ evaluation, set }: { evaluation: Evaluation; set: (recipe: (e: Evaluation) => void) => void }) {
+  const { draft } = useDraft();
+  const holders = useMemo(() => careersWith(draft, evaluation.code), [draft, evaluation.code]);
+  const reach = useMemo(
+    () => new Set(shareDates(draft).find(e => e.id === evaluation.id)?.reach ?? evaluation.careers),
+    [draft, evaluation.id, evaluation.careers],
+  );
+  // Una carrera que se marcó antes y no tiene la asignatura se sigue viendo, para poder quitarla.
+  const all = [
+    ...holders,
+    ...evaluation.careers.filter(id => !holders.some(h => h.career === id)).map(id => ({ career: id, code: evaluation.code })),
+  ];
+  const short = (id: string) => draft.careers.find(c => c.id === id)?.short ?? id;
+  const label = (h: { career: string; code: string }) =>
+    `${short(h.career)} (${h.career})${h.code === evaluation.code ? '' : `, código ${h.code}`}`;
+  return (
+    <fieldset className="sm:col-span-4">
+      <legend className="mb-1 text-sm font-bold text-slate-800">Carreras que la ven</legend>
+      <Check
+        label="Solo para algunas carreras"
+        hint={evaluation.only ? undefined : 'Para cuando una lleva otra fecha. Duplica la entrega y marca esto en la copia.'}
+        checked={Boolean(evaluation.only)}
+        onChange={on =>
+          set(e => {
+            if (on) {
+              e.only = true;
+              e.careers = [];
+            } else {
+              delete e.only;
+              e.careers = careersOf(draft, e.code);
+            }
+          })
+        }
+      />
+      {evaluation.only ? (
+        <div className="grid gap-x-5 sm:grid-cols-2">
+          {all.map(h => (
+            <Check
+              key={h.career}
+              label={label(h)}
+              checked={evaluation.careers.includes(h.career)}
+              onChange={on =>
+                set(e => {
+                  e.careers = on ? [...new Set([...e.careers, h.career])] : e.careers.filter(x => x !== h.career);
+                })
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <ul className="grid gap-x-5 gap-y-1.5 pt-1 text-sm sm:grid-cols-2">
+          {all.map(h => {
+            const on = reach.has(h.career);
+            return (
+              <li key={h.career} className={`flex items-start gap-2 ${on ? 'text-ink' : 'text-slate-600'}`}>
+                <CheckIcon className={`mt-0.5 h-4 w-4 shrink-0 text-emerald-700 ${on ? '' : 'invisible'}`} aria-hidden="true" />
+                <span>
+                  {label(h)}
+                  {!on && ', con su propia entrega'}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {evaluation.only && evaluation.careers.length === 0 && (
+        <p role="alert" className="text-xs text-red-700">
+          Marca al menos una carrera.
+        </p>
+      )}
+    </fieldset>
+  );
 }
 
 const KIND_TONE: Record<EvalKind, 'blue' | 'amber' | 'green'> = { TP: 'blue', TSP: 'amber', OBJ: 'green' };
@@ -42,7 +120,6 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
       if (target) recipe(target);
     });
   const known = options.has(evaluation.code);
-  const shared = useMemo(() => shareDates(draft).find(e => e.id === evaluation.id)?.sharedWith ?? [], [draft, evaluation.id]);
   const tspDue = evaluation.kind === 'TSP' && evaluation.date ? addDays(evaluation.date, Math.ceil(draft.lapso.tspHours / 24)) : null;
 
   return (
@@ -56,9 +133,10 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
           set(e => {
             e.code = code;
             e.careers = options.get(code)?.careers ?? [];
+            delete e.only;
           })
         }
-        options={[...options].map(([code, s]) => ({ value: code, label: `${code} ${s.name} (${s.careers.join(', ')})` }))}
+        options={[...options].map(([code, s]) => ({ value: code, label: `${code} ${s.name}`, hint: s.careers.join(', ') }))}
         hint={known ? undefined : `La ${evaluation.code} no está en el semestre en curso de ninguna carrera.`}
       />
       <Select
@@ -110,28 +188,7 @@ function EvaluationForm({ evaluation }: { evaluation: Evaluation }) {
             : undefined
         }
       />
-      <fieldset className="sm:col-span-4">
-        <legend className="mb-1 text-sm font-bold text-slate-800">Carreras</legend>
-        {shared.length > 0 && (
-          <p className="mb-1 text-xs leading-relaxed text-slate-600">
-            También sale en {shared.join(', ')}. Si alguna lleva otra fecha, agrégale su propia entrega.
-          </p>
-        )}
-        <div className="flex flex-wrap gap-x-5">
-          {draft.careers.map(c => (
-            <Check
-              key={c.id}
-              label={`${c.short} (${c.id})`}
-              checked={evaluation.careers.includes(c.id)}
-              onChange={on =>
-                set(e => {
-                  e.careers = on ? [...new Set([...e.careers, c.id])] : e.careers.filter(x => x !== c.id);
-                })
-              }
-            />
-          ))}
-        </div>
-      </fieldset>
+      <CareersField evaluation={evaluation} set={set} />
       <div className="sm:col-span-6">
         <Check
           label="Ocultar en el sitio"
@@ -174,18 +231,29 @@ function PastControls() {
   const isPast = (e: Evaluation) => Boolean(e.date) && (e.kind === 'TSP' ? addDays(e.date, tspDays) : e.date) < today;
   const past = draft.evaluations.filter(isPast);
   return (
-    <Panel className="mb-4" title="Entregas pasadas" description='En el sitio salen al final, donde dice "Ver entregas pasadas".'>
+    <Panel className="mb-4" title="Qué se ve en el sitio">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Check
-          label="Mostrar la lista de entregas pasadas en el sitio"
-          hint="Si la quitas, solo se ve lo que viene."
-          checked={draft.site.showPast !== false}
-          onChange={v =>
-            update(d => {
-              d.site.showPast = v;
-            })
-          }
-        />
+        <div>
+          <Check
+            label="Entregas pasadas"
+            checked={draft.site.showPast !== false}
+            onChange={v =>
+              update(d => {
+                d.site.showPast = v;
+              })
+            }
+          />
+          <Check
+            label="Aviso de las asignaturas sin fechas"
+            checked={draft.site.showMissing !== false}
+            onChange={v =>
+              update(d => {
+                if (v) delete d.site.showMissing;
+                else d.site.showMissing = false;
+              })
+            }
+          />
+        </div>
         {asking ? (
           <span className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-red-50 px-2 py-1 ring-1 ring-inset ring-red-200">
             <span className="text-xs font-bold text-red-900">¿Borrar las {past.length} entregas pasadas?</span>
@@ -302,9 +370,9 @@ export default function Schedule() {
   const tspDays = Math.ceil(draft.lapso.tspHours / 24);
   const due = (e: Evaluation) => (e.kind === 'TSP' ? addDays(e.date, tspDays) : e.date);
 
-  // Carreras que toman estas fechas sin tenerlas marcadas (tienen la misma asignatura y no tienen fechas propias).
-  const sharedWith = new Map(shareDates(draft).map(e => [e.id, e.sharedWith ?? []]));
-  const inCareer = (e: Evaluation) => career === 'todas' || e.careers.includes(career) || Boolean(sharedWith.get(e.id)?.includes(career));
+  // Todas las carreras donde sale cada entrega, estén marcadas o no.
+  const reachOf = new Map(shareDates(draft).map(e => [e.id, e.reach]));
+  const inCareer = (e: Evaluation) => career === 'todas' || (reachOf.get(e.id) ?? e.careers).includes(career);
   const list = draft.evaluations
     .filter(inCareer)
     .filter(e => showPast || !e.date || due(e) >= today || e.id === editing)
@@ -315,7 +383,10 @@ export default function Schedule() {
 
   const add = () => {
     const options = subjectOptions(draft);
-    const [code, info] = [...options][0] ?? ['', { careers: [] as string[] }];
+    const [code, info] = [...options].find(([, o]) => career === 'todas' || o.careers.includes(career)) ?? [
+      '',
+      { careers: [] as string[] },
+    ];
     const id = nextId();
     update(d => {
       d.evaluations.push({
@@ -325,7 +396,7 @@ export default function Schedule() {
         evalType: '',
         description: '',
         date: today,
-        careers: career !== 'todas' ? [career] : info.careers,
+        careers: info.careers,
       });
     });
     setEditing(id);
@@ -398,8 +469,8 @@ export default function Schedule() {
                             {e.code} {e.evalType || 'sin nombre'}
                           </span>
                           <span className="text-xs tabular-nums text-slate-500">
-                            {e.careers.join(', ')}
-                            {sharedWith.get(e.id)?.length ? ` · también ${sharedWith.get(e.id)!.join(', ')}` : ''}
+                            {e.only ? 'Solo ' : ''}
+                            {(reachOf.get(e.id) ?? e.careers).join(', ')}
                           </span>
                           {e.hidden && <Badge tone="amber">Oculta</Badge>}
                         </span>
@@ -445,7 +516,7 @@ export default function Schedule() {
           </ul>
         )}
       </Panel>
-      <p className="mt-3 text-xs text-slate-500">Las que no tienen entregas salen en el sitio como "todavía sin fechas".</p>
+      <SameDates />
     </>
   );
 }

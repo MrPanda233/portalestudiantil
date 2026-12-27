@@ -108,6 +108,12 @@ export function outlook(entries: Map<string, Entry>, done: ReadonlySet<string>):
   return result;
 }
 
+// De lo que marcó para inscribir, lo que de verdad se puede: con la prelación cumplida y ofrecida en el lapso.
+export function validPicks(entries: Map<string, Entry>, marks: { done: string[]; pick: string[] }, closed: string[] = []): string[] {
+  const open = new Set(outlook(entries, new Set(marks.done)).open.map(o => o.subject.code));
+  return [...entries.keys()].filter(c => marks.pick.includes(c) && open.has(c) && !closed.includes(c));
+}
+
 // Prelaciones que faltan por marcar: si aprobó la 300, también tuvo que aprobar la 179 y la 177.
 export function skipped(entries: Map<string, Entry>, done: ReadonlySet<string>): string[] {
   const found = new Set<string>();

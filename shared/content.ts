@@ -172,6 +172,7 @@ export interface Evaluation {
   date: string; // YYYY-MM-DD. En un TSP es el día en que el SDA lo publica.
   careers: string[];
   hidden?: boolean; // oculta en el sitio, sin borrarla
+  only?: boolean; // solo para las carreras marcadas; sin esto sale en todas las que ven la asignatura
 }
 
 export interface LinkItem {
@@ -250,6 +251,7 @@ export interface SiteContent {
     sedeEmail: string;
     footer: string;
     showPast: boolean; // lista "Ver entregas pasadas" en el sitio
+    showMissing?: boolean; // aviso de las asignaturas sin fechas; falso = no sale
     careersLine?: string; // renglón de carreras bajo la frase; vacío = se arma solo con las carreras
     lapsoLine?: string; // renglón bajo el título; {lapso} se cambia por el lapso en curso. Vacío = "Lapso {lapso}"
   };
@@ -268,6 +270,15 @@ export interface SiteContent {
   strip?: { items: StripItem[]; speed?: StripSpeed; hidden?: boolean };
   slides?: { items: Slide[]; hidden?: boolean };
   enroll?: EnrollSettings;
+  sameDates?: string[][]; // códigos que son la misma asignatura y comparten fechas; sin guardar, DEFAULT_SAME_DATES
+  grades?: GradesSettings;
+}
+
+// Sección "Nota final". La tabla es fija (shared/grades.ts); aquí van sus textos.
+export interface GradesSettings {
+  hidden?: boolean;
+  intro?: string;
+  note?: string;
 }
 
 // Sección "¿Qué puedo inscribir?". Todo es opcional: sin nada guardado sale con los textos de arranque.
@@ -297,6 +308,10 @@ const spanishList = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : 
 // "TP" si es uno solo; "TP1", "TP2"... si son varios.
 export const workNames = (kind: 'TP' | 'TSP', count: number | undefined) =>
   !count ? [] : count === 1 ? [kind as string] : Array.from({ length: count }, (_, i) => `${kind}${i + 1}`);
+
+// Lo que ya está en el plan de curso. Si falta por publicar algún TP, en el plan solo está una parte.
+export const workInPlan = (s: Pick<Subject, 'inPlan' | 'pubTp' | 'pubTsp'>) =>
+  !s.inPlan ? '' : s.pubTp ? 'Una parte del trabajo' : s.pubTsp ? 'El TP' : 'El trabajo';
 
 // Trabajos que van a publicar en una asignatura, por ejemplo "TP, TSP1 y TSP2". Vacío si no se marcó ninguno.
 export const worksToPublish = (s: Pick<Subject, 'pubTp' | 'pubTsp'>) => {
@@ -386,20 +401,59 @@ export function findSubject(content: SiteContent, code: string, careerIds?: stri
   return undefined;
 }
 
-// Una asignatura tiene las mismas fechas en todas las carreras. Si una carrera tiene el código en su
-// semestre en curso pero ninguna entrega propia de ese código en el lapso, usa las de las otras carreras.
-// Así, al agregar una carrera, sus asignaturas conocidas ya salen con fechas. `sharedWith` dice a cuáles se pasó.
-export function shareDates(content: SiteContent): (Evaluation & { sharedWith?: string[] })[] {
-  const holders = new Map<string, string[]>();
-  for (const c of content.careers)
-    for (const s of activeSubjects(c))
-      if (s.code && !holders.get(s.code)?.includes(c.id)) holders.set(s.code, [...(holders.get(s.code) ?? []), c.id]);
-  const own = new Set<string>();
-  const lapsoById = new Map(content.evaluations.map(e => [e.id, lapsoOf(content, e.date)]));
-  for (const e of content.evaluations) for (const id of e.careers) own.add(`${e.code}|${lapsoById.get(e.id)}|${id}`);
-  return content.evaluations.map(e => {
-    const extra = (holders.get(e.code) ?? []).filter(id => !e.careers.includes(id) && !own.has(`${e.code}|${lapsoById.get(e.id)}|${id}`));
-    return extra.length ? { ...e, careers: [...e.careers, ...extra], sharedWith: extra } : e;
+// Matemática I tiene un código distinto según la carrera, pero es el mismo trabajo y la misma fecha.
+export const DEFAULT_SAME_DATES: string[][] = [['175', '176', '177']];
+export const SAME_DATES_MAX = 60;
+
+export const sameDatesList = (content: Pick<SiteContent, 'sameDates'>) => content.sameDates ?? DEFAULT_SAME_DATES;
+
+// Los códigos que comparten fechas con este, contándolo a él.
+export const codesLike = (content: Pick<SiteContent, 'sameDates'>, code: string): string[] =>
+  sameDatesList(content).find(g => g.includes(code)) ?? [code];
+
+// Carreras que ven una asignatura, con el código que lleva en cada una. Mira todos los semestres.
+export function careersWith(content: Pick<SiteContent, 'careers' | 'sameDates'>, code: string): { career: string; code: string }[] {
+  if (!code) return [];
+  const codes = [code, ...codesLike(content, code).filter(c => c !== code)];
+  return content.careers.flatMap(c => {
+    const own = new Set(c.semesters.flatMap(s => s.subjects.map(x => x.code)));
+    const found = codes.find(x => own.has(x));
+    return found ? [{ career: c.id, code: found }] : [];
+  });
+}
+
+export type SharedEvaluation = Evaluation & {
+  sharedWith: string[]; // carreras que la toman sin estar marcadas
+  reach: string[]; // todas las carreras donde sale, con cualquiera de sus códigos
+};
+
+// Una asignatura tiene las mismas fechas en todas las carreras que la ven, aunque cambie de código (`sameDates`).
+// Una carrera con entregas propias de esa asignatura en el lapso se queda con las suyas, y una entrega "solo para
+// algunas carreras" ocupa en ellas el lugar de la general del mismo nombre.
+// Si la carrera la ve con otro código, la entrega sale repetida con ese código y el mismo `id`.
+export function shareDates(content: SiteContent): SharedEvaluation[] {
+  const holders = new Map<string, Map<string, string>>();
+  const heldBy = (code: string) => {
+    let map = holders.get(code);
+    if (!map) holders.set(code, (map = new Map(careersWith(content, code).map(h => [h.career, h.code]))));
+    return map;
+  };
+  const key = (e: Evaluation, career: string) => `${codesLike(content, e.code)[0]}|${lapsoOf(content, e.date)}|${career}`;
+  const exact = (e: Evaluation, career: string) => `${key(e, career)}|${e.kind}|${e.evalType.replace(/\s+/g, '').toLowerCase()}`;
+  const own = new Set(content.evaluations.filter(e => !e.only).flatMap(e => e.careers.map(id => key(e, id))));
+  const taken = new Set(content.evaluations.filter(e => e.only && !e.hidden).flatMap(e => e.careers.map(id => exact(e, id))));
+  return content.evaluations.flatMap(e => {
+    const held = heldBy(e.code);
+    const extra = e.only ? [] : [...held.keys()].filter(id => !e.careers.includes(id) && !own.has(key(e, id)));
+    const reach = [...e.careers, ...extra].filter(id => e.only || !taken.has(exact(e, id)));
+    const byCode = new Map<string, string[]>([[e.code, []]]);
+    for (const id of reach) {
+      const code = held.get(id) ?? e.code;
+      byCode.set(code, [...(byCode.get(code) ?? []), id]);
+    }
+    return [...byCode]
+      .filter(([, careers]) => careers.length > 0)
+      .map(([code, careers]) => ({ ...e, code, careers, reach, sharedWith: careers.filter(id => extra.includes(id)) }));
   });
 }
 
@@ -686,7 +740,27 @@ function evaluation(value: unknown, path: string): Evaluation {
     date: date(o.date, `${path} fecha`) as string,
     careers: list(o.careers, `${path} carreras`, 30, (v, p) => text(v, p, 10), 1),
     ...(o.hidden === true ? { hidden: true } : {}),
+    ...(o.only === true ? { only: true } : {}),
   };
+}
+
+function gradesSettings(value: unknown): GradesSettings {
+  const o = obj(value, 'Nota final');
+  const g: GradesSettings = {};
+  if (o.hidden === true) g.hidden = true;
+  const intro = optText(o.intro, 'Nota final, texto de entrada', 300, true);
+  if (intro) g.intro = intro;
+  const note = optText(o.note, 'Nota final, aviso', 400, true);
+  if (note) g.note = note;
+  return g;
+}
+
+function sameDates(value: unknown): string[][] {
+  const groups = list(value, 'Asignaturas con las mismas fechas', SAME_DATES_MAX, (g, path) => [
+    ...new Set(list(g, path, 12, (c, at) => pattern(c, at, CODE, 'un código tiene solo números y letras'), 2)),
+  ]);
+  unique(groups.flat(), c => c, 'Asignaturas con las mismas fechas', 'El código');
+  return groups;
 }
 
 function linkItem(value: unknown, path: string): LinkItem {
@@ -799,6 +873,7 @@ export function validateContent(value: unknown): SiteContent {
       sedeEmail: email(site.sedeEmail, 'Correo de la sede') as string,
       footer: text(site.footer, 'Texto del pie', 200, { multiline: true }),
       showPast: site.showPast !== false,
+      ...(site.showMissing === false ? { showMissing: false } : {}),
       ...(text(site.careersLine, 'Renglón de carreras', 160, { optional: true })
         ? { careersLine: text(site.careersLine, 'Renglón de carreras', 160) }
         : {}),
@@ -851,6 +926,11 @@ export function validateContent(value: unknown): SiteContent {
   if (o.enroll !== undefined) {
     const enroll = enrollSettings(o.enroll);
     if (Object.keys(enroll).length) content.enroll = enroll;
+  }
+  if (o.sameDates !== undefined) content.sameDates = sameDates(o.sameDates);
+  if (o.grades !== undefined) {
+    const grades = gradesSettings(o.grades);
+    if (Object.keys(grades).length) content.grades = grades;
   }
 
   const codes = Object.keys(colorsIn);

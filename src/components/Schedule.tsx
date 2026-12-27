@@ -22,9 +22,25 @@ const matches = (ev: Evaluation, query: ScheduleQuery | undefined) => {
   return !q || [ev.code, ev.subject, ev.evalType, ev.description, ev.advisor, ev.email ?? ''].some(field => fold(field).includes(q));
 };
 
+// Una entrega que lleva otro código en otra carrera (175, 176 y 177) sale una sola vez, con todos sus códigos.
+type JoinedEval = Evaluation & { tags: { code: string; advisor?: string }[]; people: { name: string; email: string }[] };
+const joinCodes = (evals: Evaluation[]): JoinedEval[] => {
+  const byId = new Map<number, JoinedEval>();
+  for (const e of evals) {
+    const seen = byId.get(e.id);
+    if (!seen) {
+      byId.set(e.id, { ...e, tags: [{ code: e.code, advisor: e.advisorId }], people: [{ name: e.advisor, email: e.email }] });
+      continue;
+    }
+    seen.tags.push({ code: e.code, advisor: e.advisorId });
+    if (!seen.people.some(p => p.name === e.advisor)) seen.people.push({ name: e.advisor, email: e.email });
+  }
+  return [...byId.values()];
+};
+
 const forCareer = (evals: Evaluation[], career: Filter) => evals.filter(e => career === 'todas' || e.careers.includes(career));
 
-const sortByNextDate = (evals: Evaluation[], today: string) =>
+const sortByNextDate = <T extends Evaluation>(evals: T[], today: string) =>
   [...evals].sort((a, b) => nextKeyDate(a, today).localeCompare(nextKeyDate(b, today)));
 
 // En un TSP distingue si falta la publicación o ya corre el plazo para entregar.
@@ -40,8 +56,12 @@ function DeliveryNote({ ev }: { ev: Evaluation }) {
 
 function CareerNote({ ev }: { ev: Evaluation }) {
   const { careers } = useContent();
-  if (ev.careers.length > 1 || careers.length < 2) return null;
-  return <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600">Solo {ev.careers[0]}</span>;
+  if (ev.reach.length > 1 || careers.length < 2) return null;
+  return <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-600">Solo {ev.reach[0]}</span>;
+}
+
+function CodeTags({ ev }: { ev: JoinedEval }) {
+  return ev.tags.map(t => <SubjectTag key={t.code} code={t.code} advisor={t.advisor} />);
 }
 
 function DateCell({ ev }: { ev: Evaluation }) {
@@ -114,7 +134,7 @@ export function NextAlert({ career, today }: { career: Filter; today: string }) 
   const chosen = careers.find(c => c.id === career);
   const scope = chosen ? `${chosen.short} (${chosen.id})` : careers.length === 2 ? 'Ambas carreras' : 'Todas las carreras';
   const pending = sortByNextDate(
-    forCareer(evaluations, career).filter(e => isPending(e, today)),
+    joinCodes(forCareer(evaluations, career)).filter(e => isPending(e, today)),
     today,
   );
   if (pending.length === 0) return null;
@@ -154,20 +174,23 @@ export function NextAlert({ career, today }: { career: Filter; today: string }) 
             {items.map(e => (
               <li key={e.id} className="rounded-xl bg-black/15 p-3 text-sm">
                 <p className="font-bold">
-                  {nextStep(e, today)}: {e.code} {e.evalType}
-                  {!chosen && careers.length > 1 && e.careers.length === 1 && (
-                    <span className="ml-1.5 rounded bg-white/20 px-1.5 py-0.5 text-xs">Solo {e.careers[0]}</span>
+                  {nextStep(e, today)}: {e.tags.map(t => t.code).join(', ')} {e.evalType}
+                  {!chosen && careers.length > 1 && e.reach.length === 1 && (
+                    <span className="ml-1.5 rounded bg-white/20 px-1.5 py-0.5 text-xs">Solo {e.reach[0]}</span>
                   )}
                 </p>
                 <p className="text-orange-50">{e.description}</p>
-                {e.email && (
-                  <a
-                    href={`mailto:${e.email}`}
-                    className="mt-1 inline-flex items-center gap-1.5 text-amber-100 underline decoration-amber-100/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-amber-100"
-                  >
-                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {e.email}
-                  </a>
-                )}
+                {e.people
+                  .filter(p => p.email)
+                  .map(p => (
+                    <a
+                      key={p.email}
+                      href={`mailto:${p.email}`}
+                      className="mr-4 mt-1 inline-flex items-center gap-1.5 text-amber-100 underline decoration-amber-100/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-amber-100"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {p.email}
+                    </a>
+                  ))}
               </li>
             ))}
           </ul>
@@ -193,10 +216,10 @@ export function ScheduleList({
   const { content, evaluations: current, allEvaluations, missing: currentMissing } = useContent();
   const other = Boolean(lapso && lapso !== content.lapso.id);
   const evaluations = other ? allEvaluations.filter(e => e.lapso === lapso) : current;
-  const allMissing = other ? [] : currentMissing;
+  const allMissing = other || content.site.showMissing === false ? [] : currentMissing;
   const filtering = Boolean(query && (query.subject !== ALL || query.text.trim()));
   const searching = Boolean(query?.text.trim());
-  const evals = forCareer(evaluations, career).filter(e => matches(e, query));
+  const evals = joinCodes(forCareer(evaluations, career).filter(e => matches(e, query)));
   const upcoming = sortByNextDate(
     evals.filter(e => isPending(e, today)),
     today,
@@ -219,12 +242,12 @@ export function ScheduleList({
           const days = daysBetween(today, nextKeyDate(ev, today));
           return (
             <li key={ev.id} className={`rounded-2xl bg-white p-4 ring-1 ${days === 0 ? 'ring-2 ring-red-500' : 'ring-slate-200'}`}>
-              <div className="mb-2 flex items-start justify-between gap-2">
+              <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                 <DateCell ev={ev} />
                 <StatusBadge days={days} verb={ev.kind === 'TSP' ? nextStep(ev, today) : undefined} />
               </div>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                <SubjectTag code={ev.code} advisor={ev.advisorId} />
+                <CodeTags ev={ev} />
                 <span className="text-sm font-bold">{ev.subject}</span>
                 <CareerNote ev={ev} />
               </div>
@@ -233,8 +256,12 @@ export function ScheduleList({
               </p>
               <DeliveryNote ev={ev} />
               <div className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-600">
-                <p className="font-bold text-slate-800">{ev.advisor}</p>
-                <EmailLink email={ev.email} />
+                {ev.people.map(p => (
+                  <div key={p.name}>
+                    <p className="font-bold text-slate-800">{p.name}</p>
+                    <EmailLink email={p.email} />
+                  </div>
+                ))}
               </div>
             </li>
           );
@@ -274,8 +301,10 @@ export function ScheduleList({
                       <StatusBadge days={days} verb={ev.kind === 'TSP' ? nextStep(ev, today) : undefined} />
                     </td>
                     <td className="px-4 py-3.5">
-                      <SubjectTag code={ev.code} advisor={ev.advisorId} />
-                      <CareerNote ev={ev} />
+                      <div className="flex max-w-[12rem] flex-wrap items-center gap-1.5">
+                        <CodeTags ev={ev} />
+                        <CareerNote ev={ev} />
+                      </div>
                       <p className="mt-1 max-w-[12rem] text-sm font-bold leading-snug">{ev.subject}</p>
                     </td>
                     <td className="px-4 py-3.5">
@@ -284,8 +313,12 @@ export function ScheduleList({
                       <DeliveryNote ev={ev} />
                     </td>
                     <td className="px-4 py-3.5 text-sm">
-                      <p className="font-bold text-slate-800">{ev.advisor}</p>
-                      <EmailLink email={ev.email} className="whitespace-nowrap text-xs" />
+                      {ev.people.map(p => (
+                        <div key={p.name} className="mb-1 last:mb-0">
+                          <p className="font-bold text-slate-800">{p.name}</p>
+                          <EmailLink email={p.email} className="whitespace-nowrap text-xs" />
+                        </div>
+                      ))}
                     </td>
                   </tr>
                 );
@@ -359,7 +392,9 @@ export function ScheduleList({
                   <li key={ev.id} className="flex flex-col gap-1 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:gap-4">
                     <span className="w-24 shrink-0 tabular-nums text-slate-500">{formatDate(dueDate(ev))}</span>
                     <span className="flex min-w-0 items-center gap-2">
-                      <SubjectTag code={ev.code} advisor={ev.advisorId} />
+                      <span className="flex shrink-0 flex-wrap gap-1">
+                        <CodeTags ev={ev} />
+                      </span>
                       <span>
                         <strong className="text-slate-700">{ev.evalType}:</strong> {ev.description}
                       </span>

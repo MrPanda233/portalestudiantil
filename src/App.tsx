@@ -13,6 +13,7 @@ import {
   Ellipsis,
   GraduationCap,
   Info,
+  ClipboardCheck,
   ListChecks,
   Mail,
   Megaphone,
@@ -30,6 +31,7 @@ import { Drawer, DrawerGroup, DrawerItem } from './components/Drawer';
 import { careerIcon } from './lib/icons';
 import { Ahead, hasAhead } from './components/Ahead';
 import { Enroll } from './components/Enroll';
+import { Grade } from './components/Grade';
 import { Directory } from './components/Directory';
 import { LinksView } from './components/LinksView';
 import { TabMenu } from './components/TabMenu';
@@ -40,7 +42,7 @@ import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
 
-type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
+type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'nota' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
 // Una carrera se abre como #carrera-281.
 type Tab = FixedTab | `carrera-${string}`;
 
@@ -59,6 +61,7 @@ const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: s
     group: 'semestre',
   },
   { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen, group: 'semestre' },
+  { id: 'nota', label: 'Nota final', short: 'Nota final', toast: 'Nota final', Icon: ClipboardCheck, group: 'semestre' },
   { id: 'novedades', label: 'Novedades', short: 'Novedades', toast: 'Novedades', Icon: Megaphone },
   { id: 'asesores', label: 'Asesores', short: 'Asesores', toast: 'Directorio de asesores', Icon: Users },
   { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp, group: 'mas' },
@@ -131,7 +134,12 @@ export default function App() {
   }, [activeTab]);
 
   useEffect(() => {
-    const onHashChange = () => setActiveTab(tabFromHash());
+    // Un enlace a otra sección la abre desde arriba, no a la altura donde se estaba.
+    const onHashChange = () => {
+      setActiveTab(tabFromHash());
+      const nav = navRef.current;
+      if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop });
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -147,11 +155,11 @@ export default function App() {
   }, []);
 
   const copy = useCallback(
-    async (text: string, label = 'Correo copiado exitosamente') => {
+    async (text: string, label = 'Correo copiado exitosamente', detail = text) => {
       try {
         await navigator.clipboard.writeText(text);
         setCopied(text);
-        notify(label, text);
+        notify(label, detail);
         setTimeout(() => setCopied(null), 2000);
       } catch {
         notify('No se pudo copiar, selecciónalo a mano', text);
@@ -170,16 +178,16 @@ export default function App() {
     const nav = navRef.current;
     if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop });
   };
-  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada, y "Qué inscribir" si no se ocultó en el panel.
-  const enrollOn = !content.enroll?.hidden;
-  const infoTabs = TABS.slice(1).filter(t => (t.id === 'adelantar' ? hasAhead(careers) : t.id === 'inscribir' ? enrollOn : true));
+  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada; las otras dos, si no se ocultaron en el panel.
+  const hiddenTabs: Partial<Record<Tab, boolean>> = { inscribir: content.enroll?.hidden, nota: content.grades?.hidden };
+  const infoTabs = TABS.slice(1).filter(t => (t.id === 'adelantar' ? hasAhead(careers) : !hiddenTabs[t.id]));
   const selectTab = (tab: (typeof TABS)[number]) => goTo(tab.id, 'Pestaña seleccionada', tab.toast);
   const selectCareer = (career: Career) => goTo(`carrera-${career.id}`, 'Carrera seleccionada', `${career.name} (${career.id})`);
 
   // Si la carrera del enlace no existe (o se borró), se muestra el cronograma general.
   const careerId = careerTabId(activeTab);
   const openCareer = careerId ? api.career(careerId) : undefined;
-  const shownTab: Tab = (careerId && !openCareer) || (activeTab === 'inscribir' && !enrollOn) ? 'cronograma' : activeTab;
+  const shownTab: Tab = (careerId && !openCareer) || hiddenTabs[activeTab] ? 'cronograma' : activeTab;
 
   const groups = groupCareers(content);
   // En el menú del teléfono, el grupo abierto. Al abrir una carrera queda el suyo.
@@ -471,6 +479,7 @@ export default function App() {
                   {openCareer && <CareerView key={openCareer.id} career={openCareer} today={today} />}
                   {shownTab === 'inscribir' && <Enroll />}
                   {shownTab === 'adelantar' && <Ahead today={today} />}
+                  {shownTab === 'nota' && <Grade />}
                   {shownTab === 'novedades' && <News news={news} today={today} />}
                   {shownTab === 'asesores' && <Directory />}
                   <Suspense fallback={<p className="py-10 text-center text-sm text-slate-600">Cargando</p>}>
