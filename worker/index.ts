@@ -7,9 +7,11 @@
 //   /api/admin/*    panel de administración (worker/admin.ts)
 import { handleAdmin, handleDoor } from './admin';
 import { handleComments } from './comments';
+import { waitUntil } from 'cloudflare:workers';
+import { attackInBody } from './attacks';
 import { guard } from './guard';
 import { handleMedia } from './media';
-import { handleReport, recordRequest } from './metrics';
+import { handleReport, recordAttack, recordRequest } from './metrics';
 import { handlePublicNews } from './news';
 import { handlePublicContent } from './content';
 import { fail, signingKey, sitePage, type Env } from './http';
@@ -35,6 +37,24 @@ async function answer(request: Request, env: Env) {
   return handleApi(request, env);
 }
 
+// Los textos que manda la gente se guardan sin riesgo; aquí solo se mira si traían un ataque, para contarlo.
+function watchBody(request: Request, env: Env) {
+  const { pathname } = new URL(request.url);
+  const open = pathname.startsWith('/api/comments') || pathname === '/api/admin/login' || pathname === '/api/admin/setup';
+  const size = Number(request.headers.get('content-length'));
+  if (request.method !== 'POST' || !open || !size || size > 6000) return;
+  const copy = request.clone();
+  waitUntil(
+    copy
+      .text()
+      .then(text => {
+        const attack = attackInBody(text);
+        if (attack) recordAttack(copy, env, attack);
+      })
+      .catch(() => {}),
+  );
+}
+
 export default {
   async fetch(request, env) {
     const start = Date.now();
@@ -43,6 +63,8 @@ export default {
     try {
       const cut = await guard(request, env);
       reason = cut?.reason;
+      if (cut?.attack) recordAttack(request, env, cut.attack);
+      if (!cut) watchBody(request, env);
       response = cut?.response ?? (await answer(request, env));
     } catch (error) {
       console.error('api', error);

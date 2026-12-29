@@ -52,6 +52,7 @@ export interface Totals {
   requestMs: number;
   errors: number;
   cut: number;
+  attacks: number;
 }
 
 export interface Count {
@@ -75,6 +76,8 @@ export type CountKind =
   | 'perdida'
   | 'corte'
   | 'cortada'
+  | 'ataque'
+  | 'atacante'
   | 'ip'
   | 'pais'
   | 'ciudad'
@@ -103,6 +106,22 @@ export interface BlockedIp {
   reason: string;
 }
 
+// Un intento de ataque: qué buscaba, dónde y desde qué IP.
+export interface Attack {
+  at: number;
+  ip: string;
+  kind: string;
+  target: string;
+}
+
+// Lo que se ha gastado hoy del plan gratuito. El día empieza a las 8:00 p. m. de Venezuela.
+export interface DayUse {
+  requests: number; // pedidos al servidor
+  reports: number; // de esos, los que hicieron las métricas
+  written: number; // filas que escribieron las métricas
+  visits: number;
+}
+
 export interface MetricsAnswer {
   now: number;
   range: RangeId;
@@ -115,6 +134,9 @@ export interface MetricsAnswer {
   ips: Record<string, IpInfo>;
   online: number;
   blocked: BlockedIp[];
+  attacks: Attack[]; // los más recientes
+  today: DayUse;
+  adminsOnline: number;
   you: string; // la IP de quien mira
   full: boolean; // hoy se llegó al tope de registro
   slow: boolean; // el panel leyó mucho hoy y se refresca cada media hora

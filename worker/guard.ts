@@ -2,6 +2,7 @@
 // Lo que se corta aquí no llega a la base de datos, pero Cloudflare igual lo cuenta como pedido del día.
 // Para frenarlo antes de que cuente hace falta un dominio propio con las reglas de Cloudflare.
 import { fail, json, type Env } from './http';
+import { attackInUrl } from './attacks';
 import { isBlocked } from './metrics';
 
 // Programas y robots que no son un navegador. Un atacante puede disfrazarse, pero esto corta los scripts sencillos.
@@ -19,13 +20,18 @@ const tooMany = () => {
 interface Cut {
   response: Response;
   reason: string; // sale en las métricas del panel
+  attack?: string; // si además parece un ataque, cuál
 }
 
-const cut = (reason: string, response: Response): Cut => ({ reason, response });
+const cut = (reason: string, response: Response, attack?: string): Cut => ({ reason, response, attack });
 
 // Devuelve la respuesta y el motivo si hay que cortar el pedido; null si puede seguir.
 export async function guard(request: Request, env: Env): Promise<Cut | null> {
-  const { pathname } = new URL(request.url);
+  const url = new URL(request.url);
+  const { pathname } = url;
+  const attack = attackInUrl(url);
+  // La misma respuesta que da cualquier dirección que no existe: no da pistas.
+  if (attack) return cut('Intento de ataque', fail('No encontrado.', 404), attack);
   if (!ALLOWED_METHODS.has(request.method)) return cut('Método no permitido', fail('Método no permitido.', 405));
   if (request.url.length > 2000) return cut('Dirección demasiado larga', fail('Dirección demasiado larga.', 414));
 
@@ -48,7 +54,7 @@ export async function guard(request: Request, env: Env): Promise<Cut | null> {
     pathname === '/api/metrics' ? env.LIMITE_METRICAS : writes ? env.LIMITE_ESCRITURA : photo ? env.LIMITE_FOTOS : env.LIMITE_LECTURA;
   if (limiter) {
     const { success } = await limiter.limit({ key: ip });
-    if (!success) return cut('Demasiados pedidos seguidos', tooMany());
+    if (!success) return cut('Demasiados pedidos seguidos', tooMany(), 'Saturar el sitio');
   }
   return null;
 }

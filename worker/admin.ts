@@ -13,6 +13,7 @@
 import {
   PASSWORD_MIN,
   USERNAME_RE,
+  type AdminAccount,
   type AdminComment,
   type AdminCommentsPage,
   type AdminMe,
@@ -31,7 +32,7 @@ import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
 import { describeDevice } from './device';
 import { uploadMedia } from './media';
-import { adminMetrics, ipGroup } from './metrics';
+import { adminMetrics, ipGroup, recordAttack, whereFrom } from './metrics';
 import { adminNews } from './news';
 import {
   DAY,
@@ -66,6 +67,10 @@ const LOGIN_LIMIT = { perIp: 5, window: 15 * MINUTE, global: 50, globalWindow: H
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS admins (username TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, created_at INTEGER NOT NULL, password_changed_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, ip_hash TEXT NOT NULL, agent TEXT NOT NULL)`,
+  // Desde dónde está abierta cada sesión.
+  `CREATE TABLE IF NOT EXISTS admin_places (token_hash TEXT PRIMARY KEY, ip TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL) WITHOUT ROWID`,
+  // Cuentas a las que se les quitó el acceso.
+  `CREATE TABLE IF NOT EXISTS admin_off (username TEXT PRIMARY KEY, at INTEGER NOT NULL, by_name TEXT NOT NULL) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS idx_admin_sessions_user ON admin_sessions(username)`,
   `CREATE TABLE IF NOT EXISTS admin_attempts (ip_hash TEXT NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_admin_attempts_ip ON admin_attempts(ip_hash, ok, created_at)`,
@@ -139,6 +144,16 @@ interface Session {
 // La IP de la sesión, cifrada: sirve para que nadie bloquee desde el panel a un administrador conectado.
 const groupHash = async (key: CryptoKey, ip: string) => (await sign(key, `ip|${ipGroup(ip)}`)).slice(0, 32);
 
+// Solo escribe si la IP cambió.
+function savePlace(request: Request, env: Env, tokenHash: string) {
+  const { ip, country, city, isp } = whereFrom(request);
+  return env.DB.prepare(
+    `INSERT INTO admin_places VALUES (?, ?, ?, ?, ?) ON CONFLICT (token_hash) DO UPDATE SET ip = excluded.ip, country = excluded.country, city = excluded.city, isp = excluded.isp WHERE ip != excluded.ip`,
+  )
+    .bind(tokenHash, ip, country, city, isp)
+    .run();
+}
+
 async function createSession(request: Request, env: Env, username: string, key: CryptoKey) {
   const token = toB64(crypto.getRandomValues(new Uint8Array(32)))
     .replace(/\+/g, '-')
@@ -158,11 +173,13 @@ async function createSession(request: Request, env: Env, username: string, key: 
       (request.headers.get('User-Agent') ?? '').slice(0, 300),
     )
     .run();
+  await savePlace(request, env, await sha256(token));
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM admin_sessions WHERE expires_at < ? OR last_seen < ?`).bind(now, now - SESSION_IDLE),
     env.DB.prepare(
       `DELETE FROM admin_sessions WHERE username = ? AND token_hash NOT IN (SELECT token_hash FROM admin_sessions WHERE username = ? ORDER BY last_seen DESC LIMIT ?)`,
     ).bind(username, username, SESSION_MAX),
+    env.DB.prepare(`DELETE FROM admin_places WHERE token_hash NOT IN (SELECT token_hash FROM admin_sessions)`),
   ]);
   return { cookie: cookieHeader(request, token, SESSION_TTL / 1000) };
 }
@@ -183,10 +200,10 @@ async function readSession(request: Request, env: Env): Promise<Session | null> 
   const token = readCookie(request);
   if (!token) return null;
   const tokenHash = await sha256(token);
-  return checkSession(await sessionQuery(tokenHash, env).first<SessionRow>(), tokenHash, env);
+  return checkSession(await sessionQuery(tokenHash, env).first<SessionRow>(), tokenHash, request, env);
 }
 
-async function checkSession(row: SessionRow | null, tokenHash: string, env: Env): Promise<Session | null> {
+async function checkSession(row: SessionRow | null, tokenHash: string, request: Request, env: Env): Promise<Session | null> {
   if (!row) return null;
   const now = Date.now();
   if (row.expires_at < now || row.last_seen < now - SESSION_IDLE) {
@@ -199,6 +216,8 @@ async function checkSession(row: SessionRow | null, tokenHash: string, env: Env)
       env.DB.prepare(`UPDATE admin_sessions SET last_seen = ? WHERE token_hash = ?`)
         .bind(now, tokenHash)
         .run()
+        .then(() => ensureSchema(env))
+        .then(() => savePlace(request, env, tokenHash))
         .catch(error => console.error('sesión', error)),
     );
   }
@@ -230,8 +249,16 @@ async function tooManyAttempts(env: Env, ipHash: string) {
   return null;
 }
 
-const recordAttempt = (env: Env, ipHash: string, kind: string, ok: boolean) =>
-  env.DB.batch([
+const FAILED: Record<string, string> = {
+  puerta: 'Adivinar la llave del panel',
+  captcha: 'Captcha incorrecto en el panel',
+  login: 'Contraseña incorrecta en el panel',
+  setup: 'Adivinar el código de instalación',
+};
+
+function recordAttempt(request: Request, env: Env, ipHash: string, kind: string, ok: boolean) {
+  if (!ok) recordAttack(request, env, FAILED[kind] ?? 'Entrada fallida al panel');
+  return env.DB.batch([
     env.DB.prepare(`INSERT INTO admin_attempts (ip_hash, kind, ok, created_at) VALUES (?, ?, ?, ?)`).bind(
       ipHash,
       kind,
@@ -240,6 +267,7 @@ const recordAttempt = (env: Env, ipHash: string, kind: string, ok: boolean) =>
     ),
     env.DB.prepare(`DELETE FROM admin_attempts WHERE created_at < ?`).bind(Date.now() - DAY),
   ]);
+}
 
 const cleanUsername = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
@@ -252,7 +280,7 @@ async function readMe(request: Request, env: Env, withContent: boolean): Promise
     sessionQuery(tokenHash, env),
     ...(token && withContent ? [env.DB.prepare(`SELECT data FROM content WHERE id = 1`)] : []),
   ]);
-  const session = token ? await checkSession((sessionRows.results[0] as SessionRow | undefined) ?? null, tokenHash, env) : null;
+  const session = token ? await checkSession((sessionRows.results[0] as SessionRow | undefined) ?? null, tokenHash, request, env) : null;
   const me: AdminMe = { user: session?.user ?? null, hasAdmin: admins.results.length > 0, setupReady: setupReady(env) };
   if (session && contentRows) {
     const row = contentRows.results[0] as { data: string } | undefined;
@@ -291,7 +319,7 @@ export async function handleDoor(request: Request, env: Env, key: CryptoKey) {
     const ipHash = await ipHashOf(request, key);
     if (!(await tooManyAttempts(env, ipHash))) {
       const ok = sameText(pass, await doorValue(key, env));
-      await recordAttempt(env, ipHash, 'puerta', ok);
+      await recordAttempt(request, env, ipHash, 'puerta', ok);
       if (ok) {
         const headers = new Headers({ location: '/admin', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
         headers.append('Set-Cookie', doorCookie(request, pass, DOOR_DAYS * 86400));
@@ -304,7 +332,7 @@ export async function handleDoor(request: Request, env: Env, key: CryptoKey) {
     const ipHash = await ipHashOf(request, key);
     if (!(await tooManyAttempts(env, ipHash))) {
       const ok = sameText(await sign(key, `llave|${given}`), await sign(key, `llave|${env.ADMIN_DOOR_KEY}`));
-      await recordAttempt(env, ipHash, 'puerta', ok);
+      await recordAttempt(request, env, ipHash, 'puerta', ok);
       if (ok) {
         const headers = new Headers({ location: '/admin', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
         headers.append('Set-Cookie', doorCookie(request, await doorValue(key, env), DOOR_DAYS * 86400));
@@ -336,12 +364,15 @@ async function adminCaptcha(env: Env, key: CryptoKey, data: Record<string, unkno
 async function login(request: Request, env: Env, key: CryptoKey) {
   const ipHash = await ipHashOf(request, key);
   const blocked = await tooManyAttempts(env, ipHash);
-  if (blocked) return fail(blocked, 429);
+  if (blocked) {
+    recordAttack(request, env, 'Insistir en entrar al panel');
+    return fail(blocked, 429);
+  }
 
   const data = await readJson(request);
   const captcha = await adminCaptcha(env, key, data, ipHash);
   if (captcha) {
-    await recordAttempt(env, ipHash, 'captcha', false);
+    await recordAttempt(request, env, ipHash, 'captcha', false);
     return fail(captcha, 403);
   }
   const username = cleanUsername(data?.username);
@@ -352,8 +383,11 @@ async function login(request: Request, env: Env, key: CryptoKey) {
         .first<{ username: string; name: string; pass_hash: string }>()
     : null;
   const ok = (await checkPassword(password.slice(0, 200), row?.pass_hash ?? DUMMY_HASH)) && Boolean(row);
-  await recordAttempt(env, ipHash, 'login', ok);
+  await recordAttempt(request, env, ipHash, 'login', ok);
   if (!ok || !row) return fail('Usuario o contraseña incorrectos.', 401);
+  await ensureSchema(env);
+  if (await env.DB.prepare(`SELECT 1 FROM admin_off WHERE username = ?`).bind(row.username).first())
+    return fail('A esta cuenta le quitaron el acceso.', 403);
 
   const { cookie } = await createSession(request, env, row.username, key);
   await log(env, row.username, 'Inició sesión', describeDevice(request.headers.get('User-Agent') ?? ''));
@@ -367,17 +401,20 @@ async function setup(request: Request, env: Env, key: CryptoKey) {
   if (!setupReady(env)) return fail('Falta configurar el código de instalación (ADMIN_SETUP_CODE) en Cloudflare.', 503);
   const ipHash = await ipHashOf(request, key);
   const blocked = await tooManyAttempts(env, ipHash);
-  if (blocked) return fail(blocked, 429);
+  if (blocked) {
+    recordAttack(request, env, 'Insistir en entrar al panel');
+    return fail(blocked, 429);
+  }
 
   const data = await readJson(request);
   const captcha = await adminCaptcha(env, key, data, ipHash);
   if (captcha) {
-    await recordAttempt(env, ipHash, 'captcha', false);
+    await recordAttempt(request, env, ipHash, 'captcha', false);
     return fail(captcha, 403);
   }
   const code = typeof data?.code === 'string' ? data.code.trim() : '';
   const codeOk = sameText(await sign(key, `setup|${code}`), await sign(key, `setup|${env.ADMIN_SETUP_CODE}`));
-  await recordAttempt(env, ipHash, 'setup', codeOk);
+  await recordAttempt(request, env, ipHash, 'setup', codeOk);
   if (!codeOk) return fail('El código de instalación no es correcto.', 401);
 
   const username = cleanUsername(data?.username);
@@ -396,6 +433,7 @@ async function setup(request: Request, env: Env, key: CryptoKey) {
                     ON CONFLICT (username) DO UPDATE SET name = excluded.name, pass_hash = excluded.pass_hash, password_changed_at = excluded.password_changed_at`,
     ).bind(username, name, hash, now, now),
     env.DB.prepare(`DELETE FROM admin_sessions WHERE username = ?`).bind(username),
+    env.DB.prepare(`DELETE FROM admin_off WHERE username = ?`).bind(username),
   ]);
   await log(env, username, existed ? 'Recuperó la cuenta con el código de instalación' : 'Creó la cuenta de administrador');
   const { cookie } = await createSession(request, env, username, key);
@@ -586,6 +624,91 @@ async function otherSessions(env: Env, session: Session): Promise<OtherSession[]
   return results.map(r => ({ name: r.name, device: describeDevice(r.agent), createdAt: r.created_at, lastSeen: r.last_seen }));
 }
 
+// Cuentas
+
+const mainAdmin = async (env: Env) =>
+  (await env.DB.prepare(`SELECT username FROM admins ORDER BY created_at, username LIMIT 1`).first<{ username: string }>())?.username;
+
+async function accounts(env: Env, session: Session): Promise<AdminAccount[]> {
+  await ensureSchema(env);
+  const now = Date.now();
+  const [people, open, logins] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT a.username, a.name, a.created_at, o.at AS off_at, o.by_name FROM admins a LEFT JOIN admin_off o ON o.username = a.username ORDER BY a.created_at, a.username`,
+    ),
+    env.DB.prepare(
+      `SELECT s.token_hash, s.username, s.created_at, s.last_seen, s.agent, p.ip, p.country, p.city, p.isp FROM admin_sessions s LEFT JOIN admin_places p ON p.token_hash = s.token_hash
+       WHERE s.expires_at > ? AND s.last_seen > ? ORDER BY s.last_seen DESC`,
+    ).bind(now, now - SESSION_IDLE),
+    env.DB.prepare(`SELECT username, MAX(created_at) AS at FROM admin_log WHERE action = 'Inició sesión' GROUP BY username`),
+  ]);
+  const last = new Map((logins.results as { username: string; at: number }[]).map(r => [r.username, r.at]));
+  const rows = open.results as {
+    token_hash: string;
+    username: string;
+    created_at: number;
+    last_seen: number;
+    agent: string;
+    ip: string | null;
+    country: string | null;
+    city: string | null;
+    isp: string | null;
+  }[];
+  return (people.results as { username: string; name: string; created_at: number; off_at: number | null; by_name: string | null }[]).map(
+    (p, i) => ({
+      username: p.username,
+      name: p.name,
+      main: i === 0,
+      you: p.username === session.user.username,
+      createdAt: p.created_at,
+      lastLogin: last.get(p.username) ?? null,
+      off: p.off_at ? { at: p.off_at, by: p.by_name ?? '' } : null,
+      sessions: rows
+        .filter(r => r.username === p.username)
+        .map(r => ({
+          id: r.token_hash.slice(0, 12),
+          device: describeDevice(r.agent),
+          ip: r.ip ?? '',
+          place: r.country ? `${r.country}|${r.city ?? ''}` : '',
+          isp: r.isp ?? '',
+          createdAt: r.created_at,
+          lastSeen: r.last_seen,
+          current: r.token_hash === session.tokenHash,
+        })),
+    }),
+  );
+}
+
+// Quitar o devolver el acceso, o cerrar una sesión ajena. Solo la cuenta principal, y nunca sobre sí misma.
+async function manageAccount(env: Env, session: Session, target: string, action: string) {
+  await ensureSchema(env);
+  const me = session.user.username;
+  if ((await mainAdmin(env)) !== me) return fail('Solo la cuenta principal puede hacer esto.', 403);
+  if (action === 'close' && /^[0-9a-f]{12}$/.test(target)) {
+    const row = await env.DB.prepare(
+      `DELETE FROM admin_sessions WHERE substr(token_hash, 1, 12) = ? AND token_hash != ? RETURNING username`,
+    )
+      .bind(target, session.tokenHash)
+      .first<{ username: string }>();
+    if (row) await log(env, me, 'Cerró la sesión de un administrador', row.username);
+    return json({ accounts: await accounts(env, session) });
+  }
+  if (action !== 'off' && action !== 'on') return fail('No encontrado.', 404);
+  if (target === me) return fail('No puedes quitarte el acceso a ti mismo.');
+  const person = USERNAME_RE.test(target)
+    ? await env.DB.prepare(`SELECT username FROM admins WHERE username = ?`).bind(target).first()
+    : null;
+  if (!person) return fail('Esa cuenta no existe.', 404);
+  if (action === 'off')
+    await env.DB.batch([
+      env.DB.prepare(`INSERT OR REPLACE INTO admin_off VALUES (?, ?, ?)`).bind(target, Date.now(), session.user.name),
+      env.DB.prepare(`DELETE FROM admin_sessions WHERE username = ?`).bind(target),
+    ]);
+  else await env.DB.prepare(`DELETE FROM admin_off WHERE username = ?`).bind(target).run();
+  await log(env, me, action === 'off' ? 'Quitó el acceso a un administrador' : 'Devolvió el acceso a un administrador', target);
+  return json({ accounts: await accounts(env, session) });
+}
+
 async function changePassword(request: Request, env: Env, session: Session) {
   const data = await readJson(request);
   const row = await env.DB.prepare(`SELECT pass_hash FROM admins WHERE username = ?`)
@@ -670,6 +793,8 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
     return adminMetrics(request, url, env, id, action, {
       who: session.user.name,
       log: (what, detail) => log(env, session.user.username, what, detail),
+      adminsOnline: () =>
+        countSince(env, `SELECT COUNT(DISTINCT username) AS n FROM admin_sessions WHERE last_seen > ?`, Date.now() - SESSION_IDLE),
       usedByAdmin: async ip => {
         const { results } = await env.DB.prepare(`SELECT ip_hash FROM admin_sessions WHERE last_seen > ?`)
           .bind(Date.now() - SESSION_IDLE)
@@ -680,6 +805,7 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
     });
 
   if (method === 'GET') {
+    if (section === 'accounts' && !id) return json({ accounts: await accounts(env, session) });
     if (section === 'content' && !id) return json({ content: await loadContent(env) });
     if (section === 'history' && !id) return json({ history: await history(env) });
     if (section === 'history' && id) {
@@ -694,6 +820,7 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
     return fail('No encontrado.', 404);
   }
 
+  if (method === 'POST' && section === 'accounts' && id && action) return manageAccount(env, session, id, action);
   if (method === 'POST' && section === 'media' && !id) return uploadMedia(request, env);
   if (method === 'PUT' && section === 'content' && !id) return putContent(request, env, session);
   if (method === 'PUT' && section === 'settings') return putSettings(request, env, session);
@@ -736,7 +863,10 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
 
 export async function handleAdmin(request: Request, env: Env, key: CryptoKey) {
   // Sin puerta abierta, el panel no existe.
-  if (!(await doorOpen(request, key, env))) return fail('No encontrado.', 404);
+  if (!(await doorOpen(request, key, env))) {
+    recordAttack(request, env, 'Entrar al panel sin la llave');
+    return fail('No encontrado.', 404);
+  }
   if (request.method !== 'GET') {
     await ensureSchema(env);
     return adminRoute(request, env, key);

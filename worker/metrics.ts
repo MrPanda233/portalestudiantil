@@ -8,6 +8,7 @@
 //   metric_count   conteos por nombre (sección, botón, país, IP…) cada 10 minutos
 //   metric_visits  una fila por visita, con lo que hizo
 //   metric_ips     de dónde viene cada IP
+//   metric_attacks intentos de ataque, uno por fila
 //   metric_use     lo que gasta cada día: filas escritas, filas leídas, envíos de visitas y pedidos en total
 //   blocked_ips    IP bloqueadas desde el panel
 // A los dos días los minutos se juntan por hora, y a los 31 días todo se borra.
@@ -15,6 +16,7 @@ import { waitUntil } from 'cloudflare:workers';
 import {
   METRICS_DAYS,
   RANGES,
+  type Attack,
   type BlockedIp,
   type Count,
   type CountKind,
@@ -31,11 +33,12 @@ import { describeDevice, readAgent } from './device';
 import { DAY, HOUR, MINUTE, fail, ipOf, json, readJson, sameOrigin, type Env } from './http';
 
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS metric_time (at INTEGER PRIMARY KEY, visits INTEGER NOT NULL, loads INTEGER NOT NULL, load_ms INTEGER NOT NULL, views INTEGER NOT NULL, clicks INTEGER NOT NULL, click_ms INTEGER NOT NULL, requests INTEGER NOT NULL, request_ms INTEGER NOT NULL, errors INTEGER NOT NULL, cut INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS metric_time (at INTEGER PRIMARY KEY, visits INTEGER NOT NULL, loads INTEGER NOT NULL, load_ms INTEGER NOT NULL, views INTEGER NOT NULL, clicks INTEGER NOT NULL, click_ms INTEGER NOT NULL, requests INTEGER NOT NULL, request_ms INTEGER NOT NULL, errors INTEGER NOT NULL, cut INTEGER NOT NULL, attacks INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS metric_count (at INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, ms INTEGER NOT NULL, top INTEGER NOT NULL, PRIMARY KEY (at, kind, name)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS metric_visits (id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, last_at INTEGER NOT NULL, ip TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL, agent TEXT NOT NULL, screen TEXT NOT NULL, source TEXT NOT NULL, load_ms INTEGER NOT NULL, views INTEGER NOT NULL, clicks INTEGER NOT NULL, trail TEXT NOT NULL) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS idx_metric_visits_time ON metric_visits(started_at)`,
   `CREATE TABLE IF NOT EXISTS metric_ips (ip TEXT PRIMARY KEY, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL, agent TEXT NOT NULL) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS metric_attacks (at INTEGER NOT NULL, ip TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (at, ip, kind)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS metric_use (day TEXT PRIMARY KEY, written INTEGER NOT NULL, looked INTEGER NOT NULL, sent INTEGER NOT NULL, asked INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS blocked_ips (ip TEXT PRIMARY KEY, until INTEGER, created_at INTEGER NOT NULL, created_by TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID`,
 ];
@@ -54,6 +57,7 @@ const MAX_NAMES = 400;
 const MAX_IPS = 300;
 const MAX_VISITS = 300;
 const TRAIL_MAX = 14_000;
+const MAX_ATTACKS = 20; // con detalle en cada escritura; los demás solo se suman
 
 let schemaReady = false;
 async function ensureSchema(env: Env) {
@@ -75,7 +79,19 @@ async function withSchema<T>(env: Env, read: () => Promise<T>): Promise<T> {
 
 // Lo pendiente por escribir
 
-const TOTAL_KEYS = ['visits', 'loads', 'loadMs', 'views', 'clicks', 'clickMs', 'requests', 'requestMs', 'errors', 'cut'] as const;
+const TOTAL_KEYS = [
+  'visits',
+  'loads',
+  'loadMs',
+  'views',
+  'clicks',
+  'clickMs',
+  'requests',
+  'requestMs',
+  'errors',
+  'cut',
+  'attacks',
+] as const;
 const noTotals = (): Totals => ({
   visits: 0,
   loads: 0,
@@ -87,6 +103,7 @@ const noTotals = (): Totals => ({
   requestMs: 0,
   errors: 0,
   cut: 0,
+  attacks: 0,
 });
 
 interface PendingVisit {
@@ -111,6 +128,7 @@ const nothing = () => ({
   counts: new Map<string, { at: number; kind: CountKind; name: string; n: number; ms: number; max: number }>(),
   ips: new Map<string, { ip: string; at: number; country: string; city: string; isp: string; agent: string }>(),
   visits: new Map<string, PendingVisit>(),
+  attacks: [] as Attack[],
 });
 
 let pending = nothing();
@@ -164,7 +182,7 @@ const short = (text: unknown, max: number) =>
         .slice(0, max)
     : '';
 
-function whereFrom(request: Request) {
+export function whereFrom(request: Request) {
   const cf = (request.cf ?? {}) as { country?: string; city?: string; asOrganization?: string; latitude?: string; longitude?: string };
   return {
     ip: ipGroup(ipOf(request)),
@@ -209,7 +227,25 @@ export function recordRequest(request: Request, env: Env, status: number, ms: nu
     if (cut) {
       count('corte', cut);
       count('cortada', from.ip);
-    } else if (route === 'Dirección que no existe') count('perdida', short(pathname, 60));
+    }
+    if (route === 'Dirección que no existe') count('perdida', short(pathname, 60));
+    seenIp(from);
+    schedule(env);
+  } catch (error) {
+    console.error('métricas', error);
+  }
+}
+
+// Anota un intento de ataque. Nunca se guarda lo que escribieron como usuario o contraseña.
+export function recordAttack(request: Request, env: Env, kind: string, target?: string) {
+  try {
+    if (fullDay === today()) return;
+    const from = whereFrom(request);
+    add({ attacks: 1 });
+    count('ataque', kind);
+    count('atacante', from.ip);
+    if (pending.attacks.length < MAX_ATTACKS)
+      pending.attacks.push({ at: Date.now(), ip: from.ip, kind, target: short(target ?? new URL(request.url).pathname, 80) });
     seenIp(from);
     schedule(env);
   } catch (error) {
@@ -234,7 +270,7 @@ function schedule(env: Env) {
   );
 }
 
-const ADD_TIME = `visits = visits + excluded.visits, loads = loads + excluded.loads, load_ms = load_ms + excluded.load_ms, views = views + excluded.views, clicks = clicks + excluded.clicks, click_ms = click_ms + excluded.click_ms, requests = requests + excluded.requests, request_ms = request_ms + excluded.request_ms, errors = errors + excluded.errors, cut = cut + excluded.cut`;
+const ADD_TIME = `visits = visits + excluded.visits, loads = loads + excluded.loads, load_ms = load_ms + excluded.load_ms, views = views + excluded.views, clicks = clicks + excluded.clicks, click_ms = click_ms + excluded.click_ms, requests = requests + excluded.requests, request_ms = request_ms + excluded.request_ms, errors = errors + excluded.errors, cut = cut + excluded.cut, attacks = attacks + excluded.attacks`;
 const ADD_COUNT = `n = n + excluded.n, ms = ms + excluded.ms, top = MAX(top, excluded.top)`;
 const values = (n: number) => Array.from({ length: n }, (_, i) => `value ->> ${i}`).join(', ');
 
@@ -282,7 +318,7 @@ async function flush(env: Env) {
       JSON.stringify(rows),
     );
   const work = [
-    time.length && insert('metric_time', 11, time, `(at) DO UPDATE SET ${ADD_TIME}`),
+    time.length && insert('metric_time', 12, time, `(at) DO UPDATE SET ${ADD_TIME}`),
     counts.length && insert('metric_count', 6, counts, `(at, kind, name) DO UPDATE SET ${ADD_COUNT}`),
     ips.length &&
       insert(
@@ -297,6 +333,13 @@ async function flush(env: Env) {
         14,
         visits,
         `(id) DO UPDATE SET last_at = excluded.last_at, ip = excluded.ip, load_ms = MAX(load_ms, excluded.load_ms), views = views + excluded.views, clicks = clicks + excluded.clicks, trail = CASE WHEN excluded.trail = '' OR length(trail) > ${TRAIL_MAX} THEN trail WHEN trail = '' THEN excluded.trail ELSE trail || ',' || excluded.trail END`,
+      ),
+    batch.attacks.length &&
+      insert(
+        'metric_attacks',
+        4,
+        batch.attacks.map(a => [a.at, a.ip, a.kind, a.target]),
+        `(at, ip, kind) DO NOTHING`,
       ),
   ].filter(s => typeof s === 'object');
   const results = await env.DB.batch(work);
@@ -321,7 +364,7 @@ async function tidy(env: Env) {
   const old = now - METRICS_DAYS * DAY;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO metric_time SELECT at - at % ${HOUR}, SUM(visits), SUM(loads), SUM(load_ms), SUM(views), SUM(clicks), SUM(click_ms), SUM(requests), SUM(request_ms), SUM(errors), SUM(cut) FROM metric_time WHERE at >= ?1 AND at < ?2 AND at % ${HOUR} != 0 GROUP BY 1 ON CONFLICT (at) DO UPDATE SET ${ADD_TIME}`,
+      `INSERT INTO metric_time SELECT at - at % ${HOUR}, SUM(visits), SUM(loads), SUM(load_ms), SUM(views), SUM(clicks), SUM(click_ms), SUM(requests), SUM(request_ms), SUM(errors), SUM(cut), SUM(attacks) FROM metric_time WHERE at >= ?1 AND at < ?2 AND at % ${HOUR} != 0 GROUP BY 1 ON CONFLICT (at) DO UPDATE SET ${ADD_TIME}`,
     ).bind(floor, cut),
     env.DB.prepare(`DELETE FROM metric_time WHERE at >= ?1 AND at < ?2 AND at % ${HOUR} != 0`).bind(floor, cut),
     env.DB.prepare(
@@ -330,6 +373,7 @@ async function tidy(env: Env) {
     env.DB.prepare(`DELETE FROM metric_count WHERE at >= ?1 AND at < ?2 AND at % ${HOUR} != 0`).bind(floor, cut),
     env.DB.prepare(`DELETE FROM metric_time WHERE at < ?`).bind(old),
     env.DB.prepare(`DELETE FROM metric_count WHERE at < ?`).bind(old),
+    env.DB.prepare(`DELETE FROM metric_attacks WHERE at < ?`).bind(old),
     env.DB.prepare(`DELETE FROM metric_visits WHERE started_at < ?`).bind(old),
     env.DB.prepare(`DELETE FROM metric_ips WHERE last_at < ?`).bind(old),
     env.DB.prepare(`DELETE FROM metric_use WHERE day < ?`).bind(new Date(old).toISOString().slice(0, 10)),
@@ -471,6 +515,7 @@ const BLOCK_DAYS = [0, 1, 7, 30]; // 0 es para siempre
 export interface PanelTools {
   who: string;
   log: (action: string, detail: string) => Promise<unknown>;
+  adminsOnline: () => Promise<number>;
   usedByAdmin: (ip: string) => Promise<boolean>; // hay un administrador conectado desde esa IP
 }
 
@@ -484,7 +529,10 @@ export async function adminMetrics(
 ) {
   if (request.method === 'GET') {
     const range = RANGES.find(r => r.id === url.searchParams.get('rango'))?.id ?? '24h';
-    if (!id) return json({ ...(await withSchema(env, () => overview(env, range))), you: ipGroup(ipOf(request)) });
+    if (!id) {
+      const [data, adminsOnline] = await Promise.all([withSchema(env, () => overview(env, range)), tools.adminsOnline()]);
+      return json({ ...data, adminsOnline, you: ipGroup(ipOf(request)) } satisfies MetricsAnswer);
+    }
     if (id === 'visits' && !sub) return json(await withSchema(env, () => listVisits(url, env, range)));
     if (id === 'visits' && sub && /^[0-9a-f-]{36}$/.test(sub)) {
       const row = await env.DB.prepare(`SELECT trail FROM metric_visits WHERE id = ?`).bind(sub).first<{ trail: string }>();
@@ -523,7 +571,8 @@ export async function adminMetrics(
 }
 
 // La misma respuesta sirve unos segundos: dos administradores mirando a la vez no leen la base dos veces.
-const answers = new Map<RangeId, { at: number; data: Omit<MetricsAnswer, 'you'> }>();
+type Answer = Omit<MetricsAnswer, 'you' | 'adminsOnline'>;
+const answers = new Map<RangeId, { at: number; data: Answer }>();
 
 interface TimeRow {
   at: number;
@@ -537,6 +586,7 @@ interface TimeRow {
   request_ms: number;
   errors: number;
   cut: number;
+  attacks: number;
 }
 
 const toTotals = (r: TimeRow | undefined): Totals => ({
@@ -550,12 +600,13 @@ const toTotals = (r: TimeRow | undefined): Totals => ({
   requestMs: r?.request_ms ?? 0,
   errors: r?.errors ?? 0,
   cut: r?.cut ?? 0,
+  attacks: r?.attacks ?? 0,
 });
 
-const SUMS = `SUM(visits) AS visits, SUM(loads) AS loads, SUM(load_ms) AS load_ms, SUM(views) AS views, SUM(clicks) AS clicks, SUM(click_ms) AS click_ms, SUM(requests) AS requests, SUM(request_ms) AS request_ms, SUM(errors) AS errors, SUM(cut) AS cut`;
+const SUMS = `SUM(visits) AS visits, SUM(loads) AS loads, SUM(load_ms) AS load_ms, SUM(views) AS views, SUM(clicks) AS clicks, SUM(click_ms) AS click_ms, SUM(requests) AS requests, SUM(request_ms) AS request_ms, SUM(errors) AS errors, SUM(cut) AS cut, SUM(attacks) AS attacks`;
 const CARACAS = 4 * HOUR; // los puntos de varias horas empiezan a la medianoche de Venezuela
 
-async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you'>> {
+async function overview(env: Env, id: RangeId): Promise<Answer> {
   const { span, step, every } = RANGES.find(r => r.id === id)!;
   const now = Date.now();
   const saved = answers.get(id);
@@ -564,7 +615,7 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
   const slot = (at: number) => Math.floor((at - CARACAS) / step) * step + CARACAS;
   const since = slot(now - span) + step;
   const canCompare = span <= 15 * DAY;
-  const [series, before, counts, online, first, use] = await env.DB.batch([
+  const [series, before, counts, online, first, use, attacks, day] = await env.DB.batch([
     env.DB.prepare(
       `SELECT ((at - ${CARACAS}) / ${step}) * ${step} + ${CARACAS} AS at, ${SUMS} FROM metric_time WHERE at >= ? GROUP BY 1 ORDER BY 1`,
     ).bind(since),
@@ -579,6 +630,8 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
     env.DB.prepare(`SELECT COUNT(*) AS n FROM metric_visits WHERE started_at > ? AND last_at > ?`).bind(now - 8 * HOUR, now - 4 * MINUTE),
     env.DB.prepare(`SELECT MIN(at) AS at FROM metric_time`),
     env.DB.prepare(`SELECT * FROM metric_use WHERE day = ?`).bind(today()),
+    env.DB.prepare(`SELECT at, ip, kind, target FROM metric_attacks WHERE at >= ? ORDER BY at DESC LIMIT 60`).bind(since),
+    env.DB.prepare(`SELECT SUM(visits) AS visits FROM metric_time WHERE at >= ?`).bind(now - (now % DAY)),
   ]);
 
   const rows = new Map((series.results as TimeRow[]).map(r => [r.at, toTotals(r)]));
@@ -593,7 +646,9 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
     group.top.push({ name: r.name, n: r.n, ms: r.ms, max: r.top } satisfies Count);
   }
 
-  const wanted = [...new Set([...(grouped.ip?.top ?? []), ...(grouped.cortada?.top ?? [])].map(c => c.name))];
+  const wanted = [
+    ...new Set([...(grouped.ip?.top ?? []), ...(grouped.cortada?.top ?? []), ...(grouped.atacante?.top ?? [])].map(c => c.name)),
+  ];
   const known = wanted.length
     ? (
         await env.DB.prepare(`SELECT * FROM metric_ips WHERE ip IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(wanted)).all<{
@@ -622,7 +677,7 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
   }
 
   const spent = use.results[0] as Spent | undefined;
-  const looked = [series, before, counts, online, first].reduce((sum, r) => sum + (r.meta.rows_read ?? 0), known.length);
+  const looked = [series, before, counts, online, first, attacks, day].reduce((sum, r) => sum + (r.meta.rows_read ?? 0), known.length);
   waitUntil(
     env.DB.prepare(`INSERT INTO metric_use VALUES (?, 0, ?, 0, 0) ON CONFLICT (day) DO UPDATE SET looked = looked + excluded.looked`)
       .bind(today(), looked)
@@ -631,7 +686,7 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
   );
 
   const startedAt = (first.results[0] as { at: number | null } | undefined)?.at ?? null;
-  const data: Omit<MetricsAnswer, 'you'> = {
+  const data: Answer = {
     now,
     range: id,
     since,
@@ -644,6 +699,13 @@ async function overview(env: Env, id: RangeId): Promise<Omit<MetricsAnswer, 'you
     ips,
     online: (online.results[0] as { n: number }).n,
     blocked: await blockedIps(env),
+    attacks: attacks.results as unknown as Attack[],
+    today: {
+      requests: spent?.asked ?? 0,
+      reports: spent?.sent ?? 0,
+      written: spent?.written ?? 0,
+      visits: (day.results[0] as { visits: number | null } | undefined)?.visits ?? 0,
+    },
     full: isFull(spent),
     slow: (spent?.looked ?? 0) + looked > DAILY_READS,
   };

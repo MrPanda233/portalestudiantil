@@ -60,7 +60,19 @@ export interface SessionInfo {
   current: boolean;
 }
 
-// Sesiones de los demás administradores: solo para ver quién está conectado (no se pueden cerrar desde otra cuenta).
+// Cuentas del panel, quién está conectado y desde dónde.
+export interface AdminAccount {
+  username: string;
+  name: string;
+  main: boolean; // la primera que se creó: es la que puede quitar el acceso a las demás
+  you: boolean;
+  createdAt: number;
+  lastLogin: number | null;
+  off: { at: number; by: string } | null;
+  sessions: { id: string; device: string; ip: string; place: string; isp: string; createdAt: number; lastSeen: number; current: boolean }[];
+}
+
+// Sesiones de los demás administradores, para Mi cuenta. Se cierran desde Métricas y seguridad.
 export interface OtherSession {
   name: string;
   device: string;
