@@ -5,37 +5,60 @@ import { careerEntries, freeCodes } from '../../shared/enroll';
 import { formatDate } from './dates';
 import { Pdf, fitText, textWidth, wrapText } from './pdf';
 
-const W = 792; // carta horizontal
-const H = 612;
-const M = 32;
+// Carta vertical y letra grande: el ancho de la hoja es el de la pantalla del teléfono y ahí también se tiene que leer.
+const W = 612;
+const H = 792;
+const M = 36;
+const RIGHT = W - M;
 const FULL = W - M * 2;
-const BOTTOM = H - 42; // debajo va el pie de página
-const COLS = 5;
-const LONGEST = 9;
-const GAP = 12;
-const COL = (FULL - GAP * (COLS - 1)) / COLS;
+const BOTTOM = H - 58; // debajo va el pie de página
 
+const NAVY = '#0a2a5e';
+const GOLD = '#d9a92f';
 const INK = '#10223a';
 const SOFT = '#475569';
 const RULE = '#cbd5e1';
-const BRAND = '#0d47a1';
+const LINK = '#1257ab';
 
 type State = 'done' | 'pick' | 'later';
-const LOOK: Record<State, { fill: string; stroke: string; ink: string; soft: string; label: string }> = {
-  done: { fill: '#bbf7d0', stroke: '#16a34a', ink: '#14532d', soft: '#166534', label: 'Aprobada' },
-  pick: { fill: '#dbeafe', stroke: '#1565c0', ink: '#0d3b80', soft: '#1e4e94', label: 'Por inscribir' },
-  later: { fill: '#f1f5f9', stroke: '#cbd5e1', ink: '#334155', soft: '#526075', label: 'Pendiente' },
+const LOOK: Record<State, { fill: string; mark: string; ink: string; one: string; many: string }> = {
+  done: { fill: '#d3f3dd', mark: '#15803d', ink: '#0f4a28', one: 'aprobada', many: 'aprobadas' },
+  pick: { fill: '#d9e8fc', mark: '#1565c0', ink: '#0d3b80', one: 'por inscribir', many: 'por inscribir' },
+  later: { fill: '#f1f4f8', mark: '#8593a6', ink: '#3d4c60', one: 'pendiente', many: 'pendientes' },
 };
+const STATES = ['done', 'pick', 'later'] as const;
 
-const NAME = { size: 7.4, bold: true };
-const NAME_LINE = 8.4;
+// Columnas del pensum.
+const CODE = M + 28;
+const NAME = M + 68;
+const UC = M + 398;
+const PREREQ = M + 422;
+const TITLE = { size: 20, font: 'serif' } as const;
+const BODY = { size: 12.5 };
+const LINE = 14.5;
 
 // Se escribe igual en todas, aunque en el panel esté "75UC" o "75 UC".
 const prereqText = (text: string) =>
   text
-    .replace(/(\d)\s*u\.?\s*c\b\.?/gi, '$1 U.C.')
-    .replace(/ (O|U|Y) /g, w => w.toLowerCase())
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, ' ')
+    .replace(/(\d) ?u\.? ?c\b\.?/gi, '$1\u00a0U.C.')
+    .replace(/ (O|U|Y) /g, w => w.toLowerCase());
+
+// Los nombres escritos todo en mayúsculas se pasan a minúsculas para que la lista quede pareja.
+const ROMAN = /^[IVX]+[,.]?$/;
+const nameText = (name: string) => {
+  const spaced = name.replace(/,(?=\S)/g, ', ');
+  if (/\p{Ll}/u.test(spaced)) return spaced;
+  return spaced
+    .split(' ')
+    .map((word, i, all) => {
+      if (i && ROMAN.test(word)) return word;
+      const small = word.toLowerCase();
+      if (i && !ROMAN.test(all[i - 1]) && /^(de|del|la|las|el|los|en|y|e|o|u|a|al|para|con|por)$/.test(small)) return small;
+      return small.charAt(0).toUpperCase() + small.slice(1);
+    })
+    .join(' ');
+};
 
 export interface Progress {
   done: ReadonlySet<string>;
@@ -48,10 +71,21 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
   const lapso = content.lapso.id;
   const picked = new Set(pick);
   const stateOf = (code: string): State => (done.has(code) ? 'done' : picked.has(code) ? 'pick' : 'later');
-  const pdf = new Pdf(W, H, `Pensum y avance: ${career.name} (${career.id})`);
+  const groups = career.semesters.filter(s => s.subjects.length > 0);
+  const [name, mention] = career.name.split(/\s*\|\s*/);
+  const pdf = new Pdf(W, H, `Pensum de ${name}${mention ? `, ${mention}` : ''} (${career.id})`);
 
-  const check = (x: number, y: number, color: string) =>
-    pdf.line([[x, y - 2.6], [x + 2, y - 0.6], [x + 5.6, y - 5.4]], color, 1.3); // prettier-ignore
+  // Redondel de cada asignatura: lleno con el visto, con un punto o vacío. Así se distingue también en blanco y negro.
+  const mark = (state: State, x: number, y: number, r = 6.5) => {
+    const color = LOOK[state].mark;
+    if (state === 'done') {
+      pdf.box(x - r, y - r, r * 2, r * 2, { fill: color, radius: r });
+      pdf.line([[x - r * 0.45, y + r * 0.05], [x - r * 0.1, y + r * 0.4], [x + r * 0.5, y - r * 0.35]], '#ffffff', r * 0.25); // prettier-ignore
+      return;
+    }
+    pdf.box(x - r + 0.6, y - r + 0.6, r * 2 - 1.2, r * 2 - 1.2, { fill: '#ffffff', stroke: color, radius: r });
+    if (state === 'pick') pdf.box(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9, { fill: color, radius: r });
+  };
 
   let approved = 0;
   const count: Record<State, number> = { done: 0, pick: 0, later: 0 };
@@ -61,93 +95,154 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
   }
   const part = career.totalUC > 0 ? Math.min(1, approved / career.totalUC) : 0;
 
-  // Encabezado de la primera página.
-  pdf.box(0, 0, W, 60, { fill: BRAND });
-  const title = { size: Math.min(18, Math.max(12, (18 * 500) / textWidth(career.name, { size: 18, bold: true }))), bold: true };
-  pdf.text(fitText(career.name, 501, title), M, 29, { ...title, color: '#ffffff' });
-  pdf.text(`Código ${career.id}. Pensum y avance al ${formatDate(caracasToday())}`, M, 46, { size: 9.5, color: '#dbeafe' });
-  pdf.text(career.totalUC > 0 ? `${approved} de ${career.totalUC} U.C.` : `${approved} U.C.`, W - M, 29, { size: 18, bold: true, color: '#ffffff', align: 'right' }); // prettier-ignore
-  pdf.text(career.totalUC > 0 ? `aprobadas (${Math.round(part * 100)} %)` : 'aprobadas', W - M, 46, { size: 9.5, color: '#dbeafe', align: 'right' }); // prettier-ignore
+  // Portada: carrera, avance y el pensum completo por códigos.
+  let titleSize = 34;
+  while (titleSize > 22 && wrapText(name, FULL, { size: titleSize, font: 'serif' }).length > 1) titleSize -= 2;
+  const titleLines = wrapText(name, FULL, { size: titleSize, font: 'serif' }).slice(0, 2);
+  const mentionLines = mention ? wrapText(mention, FULL, { size: 19, font: 'serif' }).slice(0, 2) : [];
+  const band = 76 + titleLines.length * titleSize * 1.02 + mentionLines.length * 22;
+  pdf.box(0, 0, W, band, { fill: NAVY });
+  pdf.box(0, band, W, 3, { fill: GOLD });
+  pdf.text(content.site.title, M, 32, { size: 12, color: '#c9d9f2' });
+  pdf.text(`Lapso ${lapso}`, RIGHT, 32, { size: 12, color: '#c9d9f2', align: 'right' });
+  let y = 40;
+  for (const words of titleLines) pdf.text(words, M, (y += titleSize * 1.02), { size: titleSize, font: 'serif', color: '#ffffff' });
+  for (const words of mentionLines) pdf.text(words, M, (y += 22), { size: 19, font: 'serif', color: '#ffffff' });
+  pdf.text(`Pensum ${career.id}, con el avance al ${formatDate(caracasToday())}`, M, y + 21, { size: 13, color: '#dfe9f8' });
 
-  pdf.box(M, 70, FULL, 6, { fill: '#e2e8f0', radius: 3 });
-  if (part > 0) pdf.box(M, 70, Math.max(6, FULL * part), 6, { fill: '#16a34a', radius: 3 });
-
+  y = band + 36;
+  pdf.text(career.totalUC > 0 ? `${approved} de ${career.totalUC} U.C. aprobadas` : `${approved} U.C. aprobadas`, M, y, TITLE);
+  if (career.totalUC > 0) pdf.text(`${Math.round(part * 100)} %`, RIGHT, y, { ...TITLE, color: LOOK.done.mark, align: 'right' });
+  pdf.box(M, y + 10, FULL, 9, { fill: '#e2e8f0', radius: 4.5 });
+  if (part > 0) pdf.box(M, y + 10, Math.max(9, FULL * part), 9, { fill: LOOK.done.mark, radius: 4.5 });
+  y += 40;
   let x = M;
-  for (const state of ['done', 'pick', 'later'] as const) {
-    const { fill, stroke, label } = LOOK[state];
-    const words = `${label}: ${count[state]}`;
-    pdf.box(x, 84, 11, 9, { fill, stroke, radius: 2 });
-    if (state === 'done') check(x + 2.7, 91.4, stroke);
-    pdf.text(words, x + 16, 91.5, { size: 8.5 });
-    x += 16 + textWidth(words, { size: 8.5 }) + 18;
+  for (const state of STATES) {
+    const words = `${count[state]} ${count[state] === 1 ? LOOK[state].one : LOOK[state].many}`;
+    mark(state, x + 6.5, y - 4.3);
+    pdf.text(words, x + 19, y, BODY);
+    x += 19 + textWidth(words, BODY) + 26;
   }
+  y += 22;
 
-  let y = 104;
   const nextPage = () => {
     pdf.addPage();
-    pdf.text(`${career.name} (${career.id})`, M, 30, { size: 9.5, bold: true, color: BRAND });
-    pdf.line([[M, 37], [W - M, 37]], RULE); // prettier-ignore
-    y = 48;
+    pdf.text(fitText(career.name.replace(/\s*\|\s*/, ', '), FULL - 90, { size: 11, font: 'bold' }), M, 32, {
+      size: 11,
+      font: 'bold',
+      color: NAVY,
+    });
+    pdf.text(`Pensum ${career.id}`, RIGHT, 32, { size: 11, color: SOFT, align: 'right' });
+    pdf.box(M, 40, FULL, 1.5, { fill: GOLD });
+    y = 56;
   };
   const room = (height: number) => {
     if (y + height > BOTTOM) nextPage();
   };
 
-  // Pensum: una columna por semestre.
-  const cellHeight = (s: Subject) => 4 + 8.5 + wrapText(s.name, COL - 12, NAME).length * NAME_LINE + (s.prereq ? 7.6 : 0) + 3.6;
-  const drawCell = (s: Subject, left: number, top: number, height: number) => {
-    const state = stateOf(s.code);
-    const { fill, stroke, ink, soft } = LOOK[state];
-    pdf.box(left, top, COL, height, { fill, stroke, radius: 4 });
-    let line = top + 11;
-    pdf.text(s.code, left + 6, line, { size: 8.6, bold: true, color: ink });
-    if (state === 'done') check(left + 6 + textWidth(s.code, { size: 8.6, bold: true }) + 4, line, stroke);
-    pdf.text(s.uc ? `${s.uc} U.C.` : 'Sin U.C.', left + COL - 6, line, { size: 7, color: soft, align: 'right' });
-    for (const words of wrapText(s.name, COL - 12, NAME)) pdf.text(words, left + 6, (line += NAME_LINE), { ...NAME, color: ink });
-    if (s.prereq) {
-      const size = 6.4;
-      pdf.text(fitText(`Pide: ${prereqText(s.prereq)}`, COL - 12, { size }), left + 6, line + 7.8, { size, color: soft });
-    }
-  };
-
-  // Una lista muy larga (las electivas) sigue en otra columna para que quepa en la hoja.
-  const groups = career.semesters.flatMap(s =>
-    Array.from({ length: Math.ceil(s.subjects.length / LONGEST) }, (_, i) => ({
-      label: i ? `${s.label} (sigue)` : s.label,
-      subjects: s.subjects.slice(i * LONGEST, (i + 1) * LONGEST),
-    })),
-  );
-  const bands = Array.from({ length: Math.ceil(groups.length / COLS) }, (_, i) => groups.slice(i * COLS, (i + 1) * COLS));
-  const plan = (band: typeof groups, even: boolean) => {
-    const rows = Math.max(...band.map(s => s.subjects.length));
-    const tallest = Array.from({ length: rows }, (_, i) => Math.max(...band.map(s => (s.subjects[i] ? cellHeight(s.subjects[i]) : 0))));
-    const columns = band.map(s => s.subjects.map((z, i) => (even ? tallest[i] : cellHeight(z))));
-    return { columns, height: 13 + Math.max(...columns.map(c => c.reduce((sum, h) => sum + h + 3.5, 0))) };
-  };
-  // Los primeros diez semestres van en una sola hoja: si emparejados no caben, cada casilla queda con su alto.
-  const even = y + bands.slice(0, 2).reduce((sum, b) => sum + plan(b, true).height + 8, -8) <= BOTTOM;
-  bands.forEach((band, i) => {
-    const { columns, height } = plan(band, even || i > 1);
-    room(height);
-    band.forEach((s, col) => {
-      const left = M + col * (COL + GAP);
-      const ready = s.subjects.filter(z => done.has(z.code)).length;
-      const full = ready === s.subjects.length;
-      pdf.text(fitText(s.label, COL - 34, { size: 9, bold: true }), left, y + 8, { size: 9, bold: true, color: BRAND });
-      pdf.text(`${ready} de ${s.subjects.length}`, left + COL, y + 8, {
-        size: 7.5,
-        bold: full,
-        color: full ? LOOK.done.soft : SOFT,
-        align: 'right',
-      });
-      let top = y + 13;
-      s.subjects.forEach((z, row) => {
-        drawCell(z, left, top, columns[col][row]);
-        top += columns[col][row] + 3.5;
-      });
+  const [chipLeft, chipW, chipH] = [M + 157, 38.5, 20];
+  const perRow = Math.floor((RIGHT - 44 - chipLeft + 3) / (chipW + 3));
+  const rowsOf = (s: (typeof groups)[number]) => Math.ceil(s.subjects.length / perRow);
+  const lines = groups.reduce((sum, s) => sum + rowsOf(s), 0);
+  // Se estira o se aprieta un poco para llenar la portada.
+  const step = Math.min(40, Math.max(24, (BOTTOM - y) / Math.max(1, lines)));
+  const index: { page: number; top: number; height: number }[] = [];
+  for (const s of groups) {
+    const height = rowsOf(s) * step;
+    room(Math.min(height, BOTTOM - 60));
+    index.push({ page: pdf.page, top: y, height });
+    pdf.line([[M, y], [RIGHT, y]], RULE, 0.6); // prettier-ignore
+    const middle = y + step / 2;
+    const ready = s.subjects.filter(z => done.has(z.code)).length;
+    const all = ready === s.subjects.length;
+    pdf.text(fitText(s.label, chipLeft - M - 8, { size: 13, font: 'bold' }), M, middle + 4.6, { size: 13, font: 'bold', color: NAVY });
+    pdf.text(`${ready} de ${s.subjects.length}`, RIGHT, middle + 4.4, {
+      size: 12,
+      font: all ? 'bold' : 'text',
+      color: all ? LOOK.done.mark : SOFT,
+      align: 'right',
     });
-    y += height + 8;
+    s.subjects.forEach((z, i) => {
+      if (i && i % perRow === 0) {
+        y += step;
+        if (y + step > BOTTOM) nextPage();
+      }
+      const { fill, mark: edge, ink } = LOOK[stateOf(z.code)];
+      const left = chipLeft + (i % perRow) * (chipW + 3);
+      const top = y + (step - chipH) / 2;
+      pdf.box(left, top, chipW, chipH, { fill, stroke: stateOf(z.code) === 'later' ? RULE : edge, radius: 3 });
+      pdf.text(z.code, left + chipW / 2, top + 14.4, { size: 12.5, font: 'bold', color: ink, align: 'center' });
+    });
+    y += step;
+  }
+
+  // El pensum, semestre por semestre.
+  const layout = (s: Subject) => {
+    const names = wrapText(nameText(s.name), UC - 16 - NAME, BODY);
+    const needs = s.prereq ? wrapText(prereqText(s.prereq), RIGHT - 8 - PREREQ, { size: 11.5 }) : [];
+    return { names, needs, height: 9 + Math.max(names.length, needs.length) * LINE };
+  };
+  const sectionTop = (label: string, detail: string) => {
+    const shown = fitText(label, UC - 32 - M - textWidth(detail, { size: 11.5 }), TITLE);
+    pdf.text(shown, M, y + 17, { ...TITLE, color: NAVY });
+    pdf.text(detail, M + textWidth(shown, TITLE) + 10, y + 17, { size: 11.5, color: SOFT });
+    pdf.text('U.C.', UC, y + 17, { size: 11, font: 'bold', color: SOFT, align: 'center' });
+    pdf.text('Prelación', PREREQ, y + 17, { size: 11, font: 'bold', color: SOFT });
+    pdf.box(M, y + 23, FULL, 1.5, { fill: NAVY });
+    y += 26;
+  };
+  nextPage();
+  groups.forEach((s, g) => {
+    const rows = s.subjects.map(layout);
+    const total = 26 + rows.reduce((sum, r) => sum + r.height + 1.5, 0);
+    room(Math.min(total, BOTTOM - 60));
+    const { page, top, height } = index[g];
+    const [here, at] = [pdf.page, y];
+    pdf.goTo(page);
+    pdf.jump(here, Math.max(0, at - 12), M, top, FULL, height);
+    pdf.goTo(here);
+    const ready = s.subjects.filter(z => done.has(z.code)).length;
+    const credits = /^semestre/i.test(s.label) ? `${s.subjects.reduce((sum, z) => sum + z.uc, 0)} U.C.` : '';
+    const detail = [credits, ready ? `${ready} de ${s.subjects.length} aprobadas` : ''].filter(Boolean).join(', ');
+    sectionTop(s.label, detail);
+    s.subjects.forEach((z, i) => {
+      const { names, needs, height: tall } = rows[i];
+      if (y + tall > BOTTOM) {
+        nextPage();
+        sectionTop(s.label, 'sigue');
+      }
+      const state = stateOf(z.code);
+      const { fill, ink } = LOOK[state];
+      const line = y + 16;
+      pdf.box(M, y, FULL, tall, { fill });
+      mark(state, M + 14, line - 4.3);
+      pdf.text(z.code, CODE, line, { ...BODY, font: 'bold', color: ink });
+      names.forEach((words, l) => pdf.text(words, NAME, line + l * LINE, { ...BODY, color: ink }));
+      pdf.text(String(z.uc), UC, line, { ...BODY, color: ink, align: 'center' });
+      needs.forEach((words, l) => pdf.text(words, PREREQ, line + l * LINE, { size: 11.5, color: ink }));
+      y += tall + 1.5;
+    });
+    y += 16;
   });
+
+  // Al final, como en el pensum de la universidad: total de la carrera y máximo por semestre.
+  if (career.totalUC > 0 || career.maxUC > 0) {
+    const outside = [...entries].filter(([c, e]) => free.has(c) && e.subject.uc > 0).map(([c]) => c);
+    const facts = [
+      career.totalUC > 0 ? `Total de la carrera: ${career.totalUC} U.C.` : '',
+      career.maxUC > 0 ? `Máximo por semestre: ${career.maxUC} U.C.` : '',
+    ].filter(Boolean);
+    const extra =
+      career.maxUC > 0 && outside.length > 0
+        ? wrapText(`${outside.length > 1 ? 'No cuentan' : 'No cuenta'} para el máximo: ${outside.sort(byCode).join(', ')}.`, FULL, {
+            size: 11.5,
+          })
+        : [];
+    room(24 + extra.length * 15 + 20);
+    pdf.text(facts.join('   '), M, y + 12, { ...BODY, font: 'bold', color: NAVY });
+    extra.forEach((words, l) => pdf.text(words, M, y + 29 + l * 15, { size: 11.5, color: SOFT }));
+    y += 24 + extra.length * 15 + 20;
+  }
 
   const advisorOf = (s: Subject) => {
     const found = subjectAdvisor(content, s.advisor);
@@ -156,63 +251,55 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
       email: found?.person.email ?? '',
     };
   };
-  const drawEmail = (email: string, left: number, line: number, width: number) => {
-    const style = { size: 8 };
+  const drawEmail = (email: string, right: number, line: number, width: number) => {
+    if (!email) return;
+    const style = { size: 11.5 };
     const shown = fitText(email, width, style);
-    pdf.text(shown, left, line, { ...style, color: '#1565c0' });
-    if (email) pdf.link(`mailto:${email}`, left, line - 8, textWidth(shown, style), 11);
+    const w = textWidth(shown, style);
+    pdf.text(shown, right, line, { ...style, color: LINK, align: 'right' });
+    pdf.link(`mailto:${email}`, right - w - 4, line - 14, w + 8, 20);
   };
   const heading = (title: string, detail: string) => {
-    pdf.text(title, M, y + 13, { size: 13, bold: true, color: INK });
-    pdf.text(detail, M, y + 26, { size: 8.5, color: SOFT });
-    y += 34;
-  };
-  const columns = (names: [string, number][]) => {
-    pdf.box(M, y, FULL, 16, { fill: '#e2e8f0', radius: 3 });
-    for (const [name, left] of names) pdf.text(name, left, y + 11, { size: 7.8, bold: true, color: SOFT });
-    y += 16;
+    pdf.text(title, M, y + 17, { size: 22, font: 'serif', color: NAVY });
+    pdf.text(detail, M, y + 34, { size: 12, color: SOFT });
+    pdf.box(M, y + 42, FULL, 1.5, { fill: NAVY });
+    y += 44;
   };
 
   // Lo que piensa inscribir, con quien da cada una.
-  if (pick.length > 0) {
-    const [code, name, semester, uc, advisor, email] = [M + 6, M + 46, M + 276, M + 368, M + 424, M + 580];
-    const names: [string, number][] = [
-      ['Código', code],
-      ['Asignatura', name],
-      ['Semestre', semester],
-      ['U.C.', uc],
-      ['Asesor', advisor],
-      ['Correo', email],
-    ];
-    room(58 + (pick.length + 1) * 18);
-    y += 4;
-    heading('Carga académica', `Asignaturas por inscribir, con los asesores del lapso ${lapso}.`);
-    columns(names);
-    let load = 0;
-    for (const [c, { subject: s, semester: label }] of entries) {
-      if (!picked.has(c)) continue;
-      if (y + 18 > BOTTOM) {
-        nextPage();
-        columns(names);
-      }
+  const load = [...entries].filter(([c]) => picked.has(c));
+  if (load.length > 0) {
+    const nameWidth = RIGHT - 60 - NAME;
+    const heightOf = (s: Subject) => 30 + wrapText(nameText(s.name), nameWidth, { ...BODY, font: 'bold' }).length * LINE;
+    room(Math.min(BOTTOM - 60, 44 + 30 + load.reduce((sum, [, e]) => sum + heightOf(e.subject), 0)));
+    heading('Carga académica', `Lo que vas a inscribir, con los asesores del lapso ${lapso}.`);
+    let credits = 0;
+    for (const [c, { subject: s }] of load) {
+      const tall = heightOf(s);
+      room(tall);
       const who = advisorOf(s);
-      const line = y + 12;
-      if (!free.has(c)) load += s.uc;
-      pdf.text(c, code, line, { size: 8.5, bold: true });
-      pdf.text(fitText(s.name, semester - name - 8, { size: 8.5 }), name, line, { size: 8.5 });
-      pdf.text(fitText(label, uc - semester - 6, { size: 8 }), semester, line, { size: 8, color: SOFT });
-      pdf.text(`${s.uc}${free.has(c) && s.uc ? ' *' : ''}`, uc, line, { size: 8.5 });
-      pdf.text(fitText(who.name, email - advisor - 8, { size: 8.5 }), advisor, line, { size: 8.5 });
-      drawEmail(who.email, email, line, W - M - email);
-      y += 18;
-      pdf.line([[M, y], [W - M, y]], RULE, 0.4); // prettier-ignore
+      const extra = free.has(c) && s.uc > 0;
+      if (!free.has(c)) credits += s.uc;
+      let line = y + 18;
+      mark('pick', M + 14, line - 4.3);
+      pdf.text(c, CODE, line, { ...BODY, font: 'bold' });
+      pdf.text(`${s.uc} U.C.${extra ? ' *' : ''}`, RIGHT, line, { ...BODY, font: 'bold', align: 'right' });
+      wrapText(nameText(s.name), nameWidth, { ...BODY, font: 'bold' }).forEach((words, l) =>
+        pdf.text(words, NAME, (line = y + 18 + l * LINE), { ...BODY, font: 'bold' }),
+      );
+      line += 16;
+      const mail = who.email ? Math.min(250, textWidth(who.email, { size: 11.5 })) : 0;
+      pdf.text(fitText(who.name, RIGHT - NAME - mail - 12, { size: 12 }), NAME, line, { size: 12, color: SOFT });
+      drawEmail(who.email, RIGHT, line, 250);
+      y += tall;
+      pdf.line([[M, y], [RIGHT, y]], RULE, 0.6); // prettier-ignore
     }
-    room(18);
-    pdf.text('Total', name, y + 12, { size: 8.5, bold: true });
-    pdf.text(`${load} U.C.`, uc, y + 12, { size: 8.5, bold: true });
-    if (pick.some(c => free.has(c) && entries.get(c)?.subject.uc))
-      pdf.text('* No cuenta para el máximo de U.C.', advisor, y + 12, { size: 7.5, color: SOFT });
-    y += 30;
+    room(28);
+    pdf.text('Total', NAME, y + 19, { ...BODY, font: 'bold' });
+    pdf.text(`${credits} U.C.`, RIGHT, y + 19, { ...BODY, font: 'bold', align: 'right' });
+    if (load.some(([c, e]) => free.has(c) && e.subject.uc > 0))
+      pdf.text('* No cuenta para el máximo de U.C.', NAME + 44, y + 19, { size: 11, color: SOFT });
+    y += 44;
   }
 
   // Todos los asesores de la carrera, cada uno con sus asignaturas.
@@ -224,39 +311,37 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
     team.codes.push(code);
     teams.set(key, team);
   }
-  const [who, mail, what] = [M + 6, M + 170, M + 330];
-  const names: [string, number][] = [
-    ['Asesor', who],
-    ['Correo', mail],
-    ['Asignaturas', what],
-  ];
   const rows = [...teams.values()]
     .sort((a, b) => Number(a.name.startsWith('Sin ')) - Number(b.name.startsWith('Sin ')) || a.name.localeCompare(b.name, 'es'))
     .map(t => ({
       ...t,
-      lines: wrapText(t.codes.sort(byCode).map(c => `${c}\u00a0${entries.get(c)!.subject.name}`).join(', '), W - M - what - 6, { size: 8 }), // prettier-ignore
+      lines: wrapText(t.codes.sort(byCode).map(c => `${c}\u00a0${nameText(entries.get(c)!.subject.name)}`).join(', '), FULL, { size: 11.5 }), // prettier-ignore
     }));
   if (rows.length > 0) {
-    room(50 + 7 + rows[0].lines.length * 10 + 40);
-    y += 4;
+    room(150);
     heading(`Asesores del lapso ${lapso}`, 'Son los de este lapso. Para el siguiente pueden cambiar.');
-    columns(names);
+    // Si por poco no caben en la hoja, se juntan más para que no quede uno solo en la siguiente.
+    const size = rows.reduce((sum, row) => sum + 20 + row.lines.length * 14, 0);
+    const pad = y + size + rows.length * 12 > BOTTOM && y + size + rows.length * 7 <= BOTTOM ? 7 : 12;
     for (const row of rows) {
-      const height = 7 + row.lines.length * 10;
-      if (y + height > BOTTOM) {
-        nextPage();
-        columns(names);
+      const tall = 20 + pad + row.lines.length * 14;
+      room(Math.min(tall, BOTTOM - 60));
+      const mail = row.email ? Math.min(270, textWidth(row.email, { size: 11.5 })) : 0;
+      pdf.text(fitText(row.name, FULL - mail - 12, { ...BODY, font: 'bold' }), M, y + 18, { ...BODY, font: 'bold' });
+      drawEmail(row.email, RIGHT, y + 18, 270);
+      y += 20;
+      for (const words of row.lines) {
+        room(14);
+        pdf.text(words, M, y + 13, { size: 11.5, color: SOFT });
+        y += 14;
       }
-      pdf.text(fitText(row.name, mail - who - 8, { size: 8.5, bold: true }), who, y + 12, { size: 8.5, bold: true });
-      drawEmail(row.email, mail, y + 12, what - mail - 8);
-      row.lines.forEach((words, i) => pdf.text(words, what, y + 12 + i * 10, { size: 8 }));
-      y += height;
-      pdf.line([[M, y], [W - M, y]], RULE, 0.4); // prettier-ignore
+      y += pad;
+      pdf.line([[M, y], [RIGHT, y]], RULE, 0.6); // prettier-ignore
     }
   }
 
   // Pie de página, cuando ya se sabe cuántas son.
-  const small = { size: 7, color: SOFT };
+  const small = { size: 9, color: SOFT };
   const notice = wrapText(
     `Lo aprobado lo marcó el estudiante, no es un récord académico. ${content.site.disclaimer}`,
     FULL - 80,
@@ -264,9 +349,9 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
   ).slice(0, 2);
   for (let i = 0; i < pdf.pageCount; i++) {
     pdf.goTo(i);
-    pdf.line([[M, H - 34], [W - M, H - 34]], RULE); // prettier-ignore
-    notice.forEach((words, l) => pdf.text(words, M, H - 24 + l * 9, small));
-    pdf.text(`Página ${i + 1} de ${pdf.pageCount}`, W - M, H - 24, { ...small, align: 'right' });
+    pdf.line([[M, H - 50], [RIGHT, H - 50]], RULE); // prettier-ignore
+    notice.forEach((words, l) => pdf.text(words, M, H - 36 + l * 11, small));
+    pdf.text(`${i + 1} de ${pdf.pageCount}`, RIGHT, H - 36, { size: 11, color: SOFT, align: 'right' });
   }
   return pdf.toBytes();
 }

@@ -1,47 +1,27 @@
 // Lo justo para armar un PDF en el navegador: texto, cajas, rayas y enlaces. Las medidas van en puntos, desde arriba a la izquierda.
-// Usa Helvetica, que todo lector de PDF ya trae: así el archivo pesa poco y no hay que cargar una librería.
+// Las letras van dentro del archivo, así se ve igual en cualquier teléfono o computadora.
+import serif from '../letras/CrimsonPro-Bold.bin?url&inline';
+import bold from '../letras/NationalPark-Bold.bin?url&inline';
+import normal from '../letras/NationalPark-Regular.bin?url&inline';
+import { FONT_INFO } from '../letras/medidas';
 
-// Ancho de cada letra (del espacio a la ~), en milésimas del tamaño.
-const NORMAL = [
-  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278,
-  278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722,
-  667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556,
-  556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
-];
-const BOLD = [
-  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333,
-  333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722,
-  667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611,
-  611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
-];
-const WIDE: Record<string, number> = {
-  '\u00a0': 278,
-  í: 278,
-  ì: 278,
-  ï: 278,
-  î: 278,
-  '—': 1000,
-  '…': 1000,
-  '•': 350,
-  '·': 278,
-  '¿': 611,
-  '¡': 333,
-  '°': 400,
-};
+const FILES = { serif, text: normal, bold };
+export type FontName = keyof typeof FILES;
+const NAMES = Object.keys(FILES) as FontName[];
 
 // Signos que en esta codificación tienen otro número que en Unicode.
 const SPECIAL: Record<string, number> = {
   '€': 128, '‚': 130, '„': 132, '…': 133, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, '™': 153, 'Š': 138, 'š': 154, 'Ž': 142, 'ž': 158, 'Ÿ': 159,
 }; // prettier-ignore
 
-const encode = (text: string) =>
-  [...text.normalize('NFC')]
-    .map(ch => {
-      const code = SPECIAL[ch] ?? ch.codePointAt(0)!;
-      return code < 32 ? ' ' : code < 256 && (code < 127 || code >= 160 || SPECIAL[ch]) ? String.fromCharCode(code) : '';
-    })
-    .join('')
-    .replace(/[\\()]/g, '\\$&');
+// Las letras del texto con su número en el PDF; lo que no existe ahí se quita.
+const codes = (text: string) =>
+  [...text.normalize('NFC')].flatMap(ch => {
+    const code = SPECIAL[ch] ?? ch.codePointAt(0)!;
+    if (code < 32) return [32];
+    return code < 256 && (code < 127 || code >= 160 || SPECIAL[ch]) ? [code] : [];
+  });
+const encode = (text: string) => String.fromCharCode(...codes(text)).replace(/[\\()]/g, '\\$&');
 
 const n = (v: number) => String(Math.round(v * 100) / 100);
 const rgb = (hex: string) => [1, 3, 5].map(i => n(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ');
@@ -50,27 +30,26 @@ const unicode = (text: string) =>
 
 export interface TextStyle {
   size: number;
-  bold?: boolean;
+  font?: FontName;
   color?: string;
   align?: 'left' | 'right' | 'center';
 }
+type Face = Pick<TextStyle, 'size' | 'font'>;
 
-export function textWidth(text: string, { size, bold }: Pick<TextStyle, 'size' | 'bold'>) {
-  const table = bold ? BOLD : NORMAL;
-  let total = 0;
-  for (const ch of text.normalize('NFC')) total += WIDE[ch] ?? table[ch.normalize('NFD').charCodeAt(0) - 32] ?? 556;
-  return (total * size) / 1000;
+export function textWidth(text: string, { size, font = 'text' }: Face) {
+  const { widths } = FONT_INFO[font];
+  return (codes(text).reduce((sum, code) => sum + widths[code - 32], 0) * size) / 1000;
 }
 
 // Recorta con puntos suspensivos lo que no cabe en una línea.
-export function fitText(text: string, width: number, style: Pick<TextStyle, 'size' | 'bold'>) {
+export function fitText(text: string, width: number, style: Face) {
   if (textWidth(text, style) <= width) return text;
   let cut = text;
   while (cut && textWidth(`${cut}…`, style) > width) cut = cut.slice(0, -1);
   return `${cut.trimEnd()}…`;
 }
 
-export function wrapText(text: string, width: number, style: Pick<TextStyle, 'size' | 'bold'>) {
+export function wrapText(text: string, width: number, style: Face) {
   const lines: string[] = [];
   let line = '';
   // Un número romano no se queda solo al empezar el renglón: "Computación I" va junto.
@@ -108,17 +87,19 @@ export class Pdf {
     this.pages.push(this.current);
   }
 
+  get page() {
+    return this.pages.indexOf(this.current);
+  }
+
   goTo(page: number) {
     this.current = this.pages[page];
   }
 
   // `y` es la línea donde se apoya el texto.
   text(value: string, x: number, y: number, style: TextStyle) {
-    const { size, bold, color = '#10223a', align = 'left' } = style;
+    const { size, font = 'text', color = '#10223a', align = 'left' } = style;
     const left = align === 'left' ? x : x - textWidth(value, style) / (align === 'right' ? 1 : 2);
-    this.current.ops.push(
-      `BT /${bold ? 'F2' : 'F1'} ${n(size)} Tf ${rgb(color)} rg ${n(left)} ${n(this.height - y)} Td (${encode(value)}) Tj ET`,
-    );
+    this.current.ops.push(`BT /${font} ${n(size)} Tf ${rgb(color)} rg ${n(left)} ${n(this.height - y)} Td (${encode(value)}) Tj ET`);
   }
 
   box(x: number, y: number, w: number, h: number, { fill, stroke, radius = 0 }: { fill?: string; stroke?: string; radius?: number }) {
@@ -149,17 +130,38 @@ export class Pdf {
     );
   }
 
+  // Lleva a otra parte del mismo archivo.
+  jump(page: number, top: number, x: number, y: number, w: number, h: number) {
+    const area = [x, this.height - y - h, x + w, this.height - y].map(n).join(' ');
+    this.current.links.push(
+      `<< /Type /Annot /Subtype /Link /Rect [${area}] /Border [0 0 0] /Dest [${this.pageObject(page)} 0 R /XYZ null ${n(this.height - top)} null] >>`,
+    );
+  }
+
+  private pageObject(page: number) {
+    return 4 + NAMES.length * 3 + page * 2;
+  }
+
   toBytes(): Uint8Array<ArrayBuffer> {
+    const fonts = NAMES.map((name, i) => `/${name} ${4 + i * 3} 0 R`).join(' ');
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R /Lang (es) /ViewerPreferences << /DisplayDocTitle true >> >>',
-      `<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((_, i) => `${6 + i * 2} 0 R`).join(' ')}] >>`,
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+      `<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((_, i) => `${this.pageObject(i)} 0 R`).join(' ')}] >>`,
       `<< /Title ${unicode(this.title)} >>`,
+      ...NAMES.flatMap((key, i) => {
+        const { name, box, ascent, descent, cap, widths, length } = FONT_INFO[key];
+        const file = atob(FILES[key].slice(FILES[key].indexOf(',') + 1));
+        const at = 4 + i * 3;
+        return [
+          `<< /Type /Font /Subtype /TrueType /BaseFont /PORTAL+${name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${widths.join(' ')}] /FontDescriptor ${at + 1} 0 R >>`,
+          `<< /Type /FontDescriptor /FontName /PORTAL+${name} /Flags 32 /FontBBox [${box.join(' ')}] /ItalicAngle 0 /Ascent ${ascent} /Descent ${descent} /CapHeight ${cap} /StemV ${key === 'text' ? 80 : 130} /FontFile2 ${at + 2} 0 R >>`,
+          `<< /Length ${file.length} /Length1 ${length} /Filter /FlateDecode >>\nstream\n${file}\nendstream`,
+        ];
+      }),
       ...this.pages.flatMap((p, i) => {
         const ops = p.ops.join('\n');
         return [
-          `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(this.width)} ${n(this.height)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R /Annots [${p.links.join(' ')}] >>`,
+          `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(this.width)} ${n(this.height)}] /Resources << /Font << ${fonts} >> >> /Contents ${this.pageObject(i) + 1} 0 R /Annots [${p.links.join(' ')}] >>`,
           `<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`,
         ];
       }),
@@ -172,7 +174,7 @@ export class Pdf {
     });
     const table = out.length;
     out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map(s => `${String(s).padStart(10, '0')} 00000 n \n`).join('')}`;
-    out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+    out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${table}\n%%EOF\n`;
     return Uint8Array.from(out, ch => ch.charCodeAt(0));
   }
 }
