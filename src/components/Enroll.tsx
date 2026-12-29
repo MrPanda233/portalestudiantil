@@ -14,6 +14,8 @@ import {
   ListChecks,
   Lock,
   NotebookPen,
+  RectangleHorizontal,
+  RectangleVertical,
   Trash2,
 } from 'lucide-react';
 import { groupCareers, type Career } from '../../shared/content';
@@ -21,11 +23,17 @@ import { ENROLL_INTRO, ENROLL_NOTE, careerEntries, freeCodes, outlook, skipped, 
 import { useContent } from '../content/ContentContext';
 import { linkTo, ownSection } from '../lib/links';
 import { useEnrollMarks, type Marks } from '../lib/enrollStore';
+import type { Sheet } from '../lib/pensumPdf';
 import { Dropdown } from './Dropdown';
 import { EASE_OUT, SectionHeading, SubjectTag, useUi } from './ui';
 
 const EMPTY: Marks = { done: [], pick: [] };
 const NUMBERED = /^semestre\b/i;
+
+const SHEETS = [
+  { id: 'vertical', label: 'Vertical', Icon: RectangleVertical },
+  { id: 'horizontal', label: 'Horizontal', Icon: RectangleHorizontal },
+] as const;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const either = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(0, -1).join(', ')} o ${codes.at(-1)}`);
@@ -199,11 +207,12 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
   };
 
   const [making, setMaking] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>('vertical');
   const getPdf = async () => {
     setMaking(true);
     try {
       const { downloadPensum } = await import('../lib/pensumPdf');
-      downloadPensum(content, career, { done, pick });
+      downloadPensum(content, career, { done, pick }, sheet);
       notify('PDF listo', 'Búscalo en tus descargas.');
     } catch {
       notify('No se pudo crear el PDF', 'Recarga la página e inténtalo otra vez.');
@@ -262,14 +271,31 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
           <p className="min-w-0 flex-1 basis-64 text-sm text-slate-600">
             Pensum completo con lo aprobado en verde, lo que piensas inscribir y los asesores del lapso {content.lapso.id}.
           </p>
-          <button
-            type="button"
-            onClick={() => void getPdf()}
-            disabled={making}
-            className={`${quietButton} w-full justify-center sm:w-auto`}
-          >
-            <FileDown className="h-4 w-4" aria-hidden="true" /> {making ? 'Creando…' : 'Descargar PDF'}
-          </button>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <div role="group" aria-label="Posición de la hoja" className="flex flex-1 rounded-xl bg-slate-100 p-1 sm:flex-none">
+              {SHEETS.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={sheet === id}
+                  onClick={() => setSheet(id)}
+                  className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors sm:flex-none ${
+                    sheet === id ? 'bg-white text-brand-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" /> {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void getPdf()}
+              disabled={making}
+              className={`${quietButton} min-h-13 flex-1 justify-center whitespace-nowrap sm:flex-none`}
+            >
+              <FileDown className="h-4 w-4" aria-hidden="true" /> {making ? 'Creando…' : 'Descargar PDF'}
+            </button>
+          </div>
         </div>
       </div>
 

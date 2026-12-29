@@ -87,10 +87,6 @@ export class Pdf {
     this.pages.push(this.current);
   }
 
-  get page() {
-    return this.pages.indexOf(this.current);
-  }
-
   goTo(page: number) {
     this.current = this.pages[page];
   }
@@ -127,14 +123,6 @@ export class Pdf {
     const area = [x, this.height - y - h, x + w, this.height - y].map(n).join(' ');
     this.current.links.push(
       `<< /Type /Annot /Subtype /Link /Rect [${area}] /Border [0 0 0] /A << /S /URI /URI (${encode(encodeURI(url))}) >> >>`,
-    );
-  }
-
-  // Lleva a otra parte del mismo archivo.
-  jump(page: number, top: number, x: number, y: number, w: number, h: number) {
-    const area = [x, this.height - y - h, x + w, this.height - y].map(n).join(' ');
-    this.current.links.push(
-      `<< /Type /Annot /Subtype /Link /Rect [${area}] /Border [0 0 0] /Dest [${this.pageObject(page)} 0 R /XYZ null ${n(this.height - top)} null] >>`,
     );
   }
 
