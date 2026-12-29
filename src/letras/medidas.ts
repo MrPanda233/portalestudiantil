@@ -2,7 +2,7 @@
 export const FONT_INFO = {
   serif: {
     name: 'CrimsonPro-Bold',
-    length: 22644,
+    length: 22668,
     box: [-112, -284, 1203, 966],
     ascent: 896,
     descent: -215,
@@ -21,7 +21,7 @@ export const FONT_INFO = {
   },
   text: {
     name: 'NationalPark-Regular',
-    length: 23816,
+    length: 23840,
     box: [-74, -217, 1158, 1194],
     ascent: 1030,
     descent: -300,
@@ -40,7 +40,7 @@ export const FONT_INFO = {
   },
   bold: {
     name: 'NationalPark-Bold',
-    length: 23788,
+    length: 23812,
     box: [-71, -236, 1182, 1223],
     ascent: 1030,
     descent: -300,

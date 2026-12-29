@@ -86,7 +86,7 @@ function Prereqs() {
   );
   const career = draft.careers[careerIndex];
   return (
-    <Panel title="Prelaciones" description="Lo que pide cada asignatura. Es lo mismo que está en Carreras.">
+    <Panel title="Prelaciones" description="Lo que prela a cada asignatura. Es lo mismo que está en Carreras.">
       <Segmented
         label="Prelaciones a ver"
         value={view}

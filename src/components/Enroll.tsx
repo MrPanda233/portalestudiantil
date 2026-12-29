@@ -10,12 +10,11 @@ import {
   CircleAlert,
   Copy,
   ExternalLink,
+  Eye,
   FileDown,
   ListChecks,
   Lock,
   NotebookPen,
-  RectangleHorizontal,
-  RectangleVertical,
   Trash2,
 } from 'lucide-react';
 import { groupCareers, type Career } from '../../shared/content';
@@ -24,17 +23,15 @@ import { useContent } from '../content/ContentContext';
 import { linkTo, ownSection } from '../lib/links';
 import { useEnrollMarks, type Marks } from '../lib/enrollStore';
 import { trackUse } from '../lib/metrics';
+import type { Pdf } from '../lib/pdf';
 import type { Sheet } from '../lib/pensumPdf';
 import { Dropdown } from './Dropdown';
+import type { PdfPreview } from './PdfPreview';
+import { SheetPicker } from './SheetPicker';
 import { EASE_OUT, SectionHeading, SubjectTag, useUi } from './ui';
 
 const EMPTY: Marks = { done: [], pick: [] };
 const NUMBERED = /^semestre\b/i;
-
-const SHEETS = [
-  { id: 'vertical', label: 'Vertical', Icon: RectangleVertical },
-  { id: 'horizontal', label: 'Horizontal', Icon: RectangleHorizontal },
-] as const;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const either = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(0, -1).join(', ')} o ${codes.at(-1)}`);
@@ -43,6 +40,8 @@ const both = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(
 
 const quietButton =
   'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 ring-1 ring-inset ring-blue-200 transition-colors hover:bg-blue-50 disabled:text-slate-500 disabled:ring-slate-200 disabled:hover:bg-transparent';
+
+const pdfButton = `${quietButton} min-h-13 flex-1 justify-center whitespace-nowrap sm:flex-none`;
 
 function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
@@ -211,18 +210,27 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
 
   const [making, setMaking] = useState(false);
   const [sheet, setSheet] = useState<Sheet>('vertical');
-  const getPdf = async () => {
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState<{ View: typeof PdfPreview; make: (sheet: Sheet) => Pdf } | null>(null);
+  const withPdf = async (use: (tools: typeof import('../lib/pensumPdf')) => void | Promise<void>) => {
     setMaking(true);
     try {
-      const { downloadPensum } = await import('../lib/pensumPdf');
-      downloadPensum(content, career, { done, pick }, sheet);
-      trackUse(`PDF del pensum ${sheet}`);
-      notify('PDF listo', 'Búscalo en tus descargas.');
+      await use(await import('../lib/pensumPdf'));
     } catch {
       notify('No se pudo crear el PDF', 'Recarga la página e inténtalo otra vez.');
     } finally {
       setMaking(false);
     }
+  };
+  const openPreview = async ({ pensumPdf }: typeof import('../lib/pensumPdf')) => {
+    const { PdfPreview: View } = await import('./PdfPreview');
+    setPreview({ View, make: at => pensumPdf(content, career, { done, pick }, at) });
+    trackUse('Vista previa del pensum');
+  };
+  const download = ({ pensumPdf, savePensum }: typeof import('../lib/pensumPdf')) => {
+    savePensum(pensumPdf(content, career, { done, pick }, sheet), career);
+    trackUse(`PDF del pensum ${sheet}`);
+    notify('PDF listo', 'Búscalo en tus descargas.');
   };
 
   // De las que piensa inscribir, las que ya tienen el trabajo en el plan de curso.
@@ -236,7 +244,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
       )}
       {o.outside.length > 0 && (
         <span className="block text-xs text-amber-900">
-          También pide {o.outside.join(' y ')}, que no está en esta carrera. Pregúntale a tu asesor.
+          También la prela {o.outside.join(' y ')}, que no está en esta carrera. Pregúntale a tu asesor.
         </span>
       )}
       {o.unsure && <span className="block text-xs text-amber-900">Su prelación está por confirmar. Pregúntale a tu asesor.</span>}
@@ -273,31 +281,15 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="min-w-0 flex-1 basis-64 text-sm text-slate-600">
-            Pensum completo con lo aprobado en verde, lo que piensas inscribir y los asesores del lapso {content.lapso.id}.
+            Pensum completo con lo aprobado en verde y lo que piensas inscribir.
           </p>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <div role="group" aria-label="Posición de la hoja" className="flex flex-1 rounded-xl bg-slate-100 p-1 sm:flex-none">
-              {SHEETS.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={sheet === id}
-                  onClick={() => setSheet(id)}
-                  className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors sm:flex-none ${
-                    sheet === id ? 'bg-white text-brand-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-ink'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" /> {label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => void getPdf()}
-              disabled={making}
-              className={`${quietButton} min-h-13 flex-1 justify-center whitespace-nowrap sm:flex-none`}
-            >
-              <FileDown className="h-4 w-4" aria-hidden="true" /> {making ? 'Creando…' : 'Descargar PDF'}
+            <SheetPicker value={sheet} onChange={setSheet} className="w-full sm:w-auto" />
+            <button ref={previewButton} type="button" onClick={() => void withPdf(openPreview)} disabled={making} className={pdfButton}>
+              <Eye className="h-4 w-4" aria-hidden="true" /> Vista previa
+            </button>
+            <button type="button" onClick={() => void withPdf(download)} disabled={making} className={pdfButton}>
+              <FileDown className="h-4 w-4" aria-hidden="true" /> Descargar PDF
             </button>
           </div>
         </div>
@@ -326,7 +318,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
               <p className="flex items-start gap-2">
                 <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
                 <span>
-                  Marcaste asignaturas que antes piden <strong className="tabular-nums">{gaps.join(', ')}</strong>. ¿También{' '}
+                  Marcaste asignaturas preladas por <strong className="tabular-nums">{gaps.join(', ')}</strong>. ¿También{' '}
                   {gaps.length === 1 ? 'la aprobaste' : 'las aprobaste'}?
                 </span>
               </p>
@@ -574,7 +566,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
                         ))}
                         {o.shortUC > 0 && (
                           <p className="text-xs tabular-nums text-slate-600">
-                            {o.shortUC === 1 ? 'Falta 1 U.C.' : `Faltan ${o.shortUC} U.C.`} (pide {o.need.uc} aprobadas)
+                            {o.shortUC === 1 ? 'Falta 1 U.C.' : `Faltan ${o.shortUC} U.C.`} (prela: {o.need.uc} U.C. aprobadas)
                           </p>
                         )}
                       </div>
@@ -586,6 +578,24 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
           )}
         </section>
       </div>
+
+      {preview && (
+        <preview.View
+          make={preview.make}
+          sheet={sheet}
+          onSheet={setSheet}
+          onDownload={pdf =>
+            void withPdf(({ savePensum }) => {
+              savePensum(pdf, career);
+              trackUse(`PDF del pensum ${sheet}`);
+            })
+          }
+          onClose={() => {
+            setPreview(null);
+            previewButton.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
 
       {createPortal(
         <AnimatePresence>

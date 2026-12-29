@@ -56,7 +56,7 @@ export function PrereqRow({ place, showCareer = false }: { place: PrereqPlace; s
             ))
           ) : (
             <p className="text-sm text-slate-600">
-              {understood ? `Pide ${understood}.` : subject.prereq ? `Dice «${subject.prereq}».` : 'No pide nada.'}
+              {understood ? `Prela: ${understood}.` : subject.prereq ? `Dice «${subject.prereq}».` : 'Sin prelación.'}
               {subject.prereqOk && ' Confirmada.'}
             </p>
           )}
@@ -94,7 +94,7 @@ export function PrereqRow({ place, showCareer = false }: { place: PrereqPlace; s
             onChange={setValue}
             maxLength={80}
             placeholder="177"
-            hint={typed ? `Pide ${typed}.` : 'Se escribe así: 177; 116 y 177; 811 o 814; 96 UC. Vacío si no pide nada.'}
+            hint={typed ? `Prela: ${typed}.` : 'Se escribe así: 177; 116 y 177; 811 o 814; 96 UC. Vacío si no tiene prelación.'}
           />
           <div className="flex gap-2 sm:pt-6">
             <Button tone="primary" type="submit">

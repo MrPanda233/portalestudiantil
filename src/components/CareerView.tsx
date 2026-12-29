@@ -20,7 +20,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
         <div className="min-w-0">
           <p className="font-bold leading-snug text-ink">{subject.name}</p>
           <p className="text-sm text-slate-600">
-            {subject.uc} U.C.{subject.prereq ? `, requiere ${subject.prereq}` : ''}
+            {subject.uc} U.C.{subject.prereq ? `, prela: ${subject.prereq}` : ''}
           </p>
           {advisor ? (
             <div className="mt-1 text-sm text-slate-700">

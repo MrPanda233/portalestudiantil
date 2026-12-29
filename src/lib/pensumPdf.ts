@@ -1,5 +1,5 @@
-// El PDF de "¿Qué puedo inscribir?": el pensum completo con lo aprobado en verde, lo que se piensa inscribir
-// y los asesores del lapso en curso. Se arma en el equipo del estudiante, no se envía nada.
+// El PDF de "¿Qué puedo inscribir?": el pensum completo con lo aprobado en verde y lo que se piensa inscribir,
+// con el asesor de cada una. Se arma en el equipo del estudiante, no se envía nada.
 import {
   byCode,
   caracasToday,
@@ -96,13 +96,12 @@ interface Block {
   gap?: number; // espacio antes, si no está al empezar la columna
   glue?: boolean; // va siempre junto al siguiente
   again?: string; // título que se repite si la columna empieza por aquí
-  quiet?: boolean; // ese título solo se repite al empezar la hoja, no en cada columna
 }
 
-export function pensumPdf(content: SiteContent, career: Career, progress: Progress, sheet: Sheet = 'vertical'): Uint8Array<ArrayBuffer> {
+export function pensumPdf(content: SiteContent, career: Career, progress: Progress, sheet: Sheet): Pdf {
   // Se arma con más y con menos aire entre renglones, y queda la que gaste menos hojas. Si empatan, la más holgada.
   const tries = [6, 4, 2, 0].map(air => buildPensum(content, career, progress, sheet, air));
-  return tries.reduce((best, next) => (next.pageCount < best.pageCount ? next : best)).toBytes();
+  return tries.reduce((best, next) => (next.pageCount < best.pageCount ? next : best));
 }
 
 function buildPensum(content: SiteContent, career: Career, { done, pick }: Progress, sheet: Sheet, air: number): Pdf {
@@ -214,12 +213,12 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
     title(p.label, left, at, width, size, detail, ready === p.subjects.length ? LOOK.done.mark : SOFT);
   };
 
-  // Asignatura en un renglón. Lo que pide va al lado del nombre si cabe; si no, debajo.
+  // Asignatura en un renglón. La prelación va al lado del nombre si cabe; si no, debajo.
   const ROW = { size: 10.5 };
   const PRE = { size: 9 };
   const rowOf = (s: Subject, width: number) => {
     const names = wrapText(nameText(s.name), width - 72, ROW);
-    const pre = s.prereq ? `Pide ${prereqText(s.prereq)}` : '';
+    const pre = s.prereq ? `Prela: ${prereqText(s.prereq)}` : '';
     const beside = !pre || textWidth(names.at(-1) ?? '', ROW) + textWidth(pre, PRE) + 10 <= width - 72;
     return { names, pre, beside, tall: 6 + names.length * 12 + (beside ? 0 : 11) };
   };
@@ -287,7 +286,7 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
     const HEAD = 19.5;
     // La prelación va al lado de las U.C. si cabe; si no, en su propia línea.
     const cornerOf = (s: Subject) => {
-      const words = s.prereq ? `Pide ${prereqText(s.prereq)}, ${s.uc} U.C.` : `${s.uc} U.C.`;
+      const words = s.prereq ? `Prela: ${prereqText(s.prereq)} · ${s.uc} U.C.` : `${s.uc} U.C.`;
       return !s.prereq || textWidth(words, { size: 8 }) <= COL - 50 ? words : '';
     };
     const tallOf = (s: Subject) => 18 + wrapText(nameText(s.name), COL - 14, NAMES).length * 10.4 + (cornerOf(s) ? 0 : 9.5);
@@ -308,7 +307,7 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
         for (const words of wrapText(nameText(s.name), COL - 14, NAMES))
           pdf.text(words, left + 7, (line += 10.4), { ...NAMES, color: ink });
         if (!corner)
-          pdf.text(fitText(`Pide ${prereqText(s.prereq!)}`, COL - 12, { size: 7.8 }), left + 7, line + 9.4, { size: 7.8, color: ink });
+          pdf.text(fitText(`Prela: ${prereqText(s.prereq!)}`, COL - 12, { size: 7.8 }), left + 7, line + 9.4, { size: 7.8, color: ink });
         at += tallOf(s) + 2.5 + extra;
       }
     };
@@ -452,7 +451,7 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
   const drawLink = (words: string, url: string, right: number, line: number, style = small) => {
     const w = textWidth(words, style);
     pdf.text(words, right, line, { ...style, color: LINK, align: 'right' });
-    pdf.link(url, right - w - 3, line - 11, w + 6, 15);
+    pdf.link(url, words, right - w - 3, line - 11, w + 6, 15);
   };
 
   const sections: Block[][] = loose.map(p => [
@@ -584,43 +583,6 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
     }
   } else if (load.length > 0) paragraph('De lo que vas a inscribir todavía no hay nada para adelantar.', 'Carga académica');
 
-  // Todos los asesores de la carrera, cada uno con sus asignaturas.
-  const teams = new Map<string, { name: string; email: string; codes: string[] }>();
-  for (const [code, { subject }] of entries) {
-    const who = advisorOf(subject);
-    const key = subject.advisor && who.email ? subject.advisor : who.name;
-    const team = teams.get(key) ?? { ...who, codes: [] };
-    team.codes.push(code);
-    teams.set(key, team);
-  }
-  const people = [...teams.values()].sort(
-    (a, b) => Number(a.name.startsWith('Sin ')) - Number(b.name.startsWith('Sin ')) || a.name.localeCompare(b.name, 'es'),
-  );
-  if (people.length > 0) {
-    const label = `Asesores del lapso ${lapso}`;
-    heading(label, 'Para el siguiente lapso pueden cambiar.');
-    for (const who of people) {
-      const list = who.codes.sort(byCode).map(c => `${c}\u00a0${nameText(entries.get(c)!.subject.name)}`);
-      const lines = wrapText(`${list.join(', ')}.`, COL, small);
-      const contact = contactTall(who, COL, strong);
-      cut(lines, 4).forEach((group, g, all) => {
-        const head = g === 0 ? 3.5 + air / 2 + contact : 0;
-        const end = g === all.length - 1;
-        const tall = head + group.length * 12.5 + (end ? 5.5 + air / 2 : 0);
-        blocks.push({
-          tall,
-          again: g > 0 ? who.name : label,
-          quiet: g === 0,
-          draw: (left, at) => {
-            if (g === 0) drawContact(who, left, at + 13 + air / 2, COL, strong);
-            group.forEach((words, l) => pdf.text(words, left, at + head + 9.5 + l * 12.5, { ...small, color: SOFT }));
-            if (end) rule(left, at + tall);
-          },
-        });
-      });
-    }
-  }
-
   // Coloca lo que quepa desde el bloque `from` y dice hasta cuál llegó.
   const place = (from: number, starts: number[], bottom: number) => {
     const spots: { block: Block; col: number; at: number; again: boolean }[] = [];
@@ -630,7 +592,7 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
     let fresh = true;
     while (i < blocks.length) {
       const block = blocks[i];
-      const again = fresh && Boolean(block.again) && !(block.quiet && col > 0);
+      const again = fresh && Boolean(block.again);
       let need = block.tall + (again ? HEAD : 0) + (fresh ? 0 : (block.gap ?? 0));
       for (let j = i; blocks[j].glue && j + 1 < blocks.length; j++) need += blocks[j + 1].tall;
       if (at + need > bottom && !(fresh && starts[col] === FIRST && need > bottom - FIRST)) {
@@ -686,8 +648,8 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
   return pdf;
 }
 
-export function downloadPensum(content: SiteContent, career: Career, progress: Progress, sheet: Sheet) {
-  const url = URL.createObjectURL(new Blob([pensumPdf(content, career, progress, sheet)], { type: 'application/pdf' }));
+export function savePensum(pdf: Pdf, career: Career) {
+  const url = URL.createObjectURL(new Blob([pdf.toBytes()], { type: 'application/pdf' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = `pensum-${career.id}-${caracasToday()}.pdf`;

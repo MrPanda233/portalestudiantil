@@ -8,19 +8,21 @@ import { FONT_INFO } from '../letras/medidas';
 const FILES = { serif, text: normal, bold };
 export type FontName = keyof typeof FILES;
 const NAMES = Object.keys(FILES) as FontName[];
+const fontFile = (name: FontName) => atob(FILES[name].slice(FILES[name].indexOf(',') + 1));
 
 // Signos que en esta codificación tienen otro número que en Unicode.
 const SPECIAL: Record<string, number> = {
   '€': 128, '‚': 130, '„': 132, '…': 133, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, '™': 153, 'Š': 138, 'š': 154, 'Ž': 142, 'ž': 158, 'Ÿ': 159,
 }; // prettier-ignore
 
-// Las letras del texto con su número en el PDF; lo que no existe ahí se quita.
-const codes = (text: string) =>
+// Las letras del texto que existen en el PDF; las demás se quitan.
+const known = (text: string) =>
   [...text.normalize('NFC')].flatMap(ch => {
-    const code = SPECIAL[ch] ?? ch.codePointAt(0)!;
-    if (code < 32) return [32];
-    return code < 256 && (code < 127 || code >= 160 || SPECIAL[ch]) ? [code] : [];
+    const code = ch.codePointAt(0)!;
+    if (code < 32) return [' '];
+    return SPECIAL[ch] || code < 127 || (code >= 160 && code < 256) ? [ch] : [];
   });
+const codes = (text: string) => known(text).map(ch => SPECIAL[ch] ?? ch.codePointAt(0)!);
 const encode = (text: string) => String.fromCharCode(...codes(text)).replace(/[\\()]/g, '\\$&');
 
 const n = (v: number) => String(Math.round(v * 100) / 100);
@@ -66,9 +68,37 @@ export function wrapText(text: string, width: number, style: Face) {
   return lines;
 }
 
+// Las mismas letras, para mostrar las hojas en pantalla.
+export const fontFamily = (font: FontName) => `'Pensum ${font}', sans-serif`;
+let loaded: Promise<unknown> | undefined;
+export function loadFonts() {
+  loaded ??= Promise.all(
+    NAMES.map(async name => {
+      const packed = Uint8Array.from(fontFile(name), ch => ch.charCodeAt(0));
+      const open = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
+      const face = new FontFace(`Pensum ${name}`, await new Response(open).arrayBuffer());
+      document.fonts.add(await face.load());
+    }),
+  );
+  return loaded;
+}
+
+// Lo que hay en una hoja, para dibujarla también en pantalla.
+export type Shape =
+  | { kind: 'text'; value: string; x: number; y: number; size: number; font: FontName; color: string }
+  | { kind: 'box'; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; radius: number }
+  | { kind: 'line'; points: [number, number][]; color: string; width: number }
+  | { kind: 'link'; url: string; label: string; x: number; y: number; w: number; h: number };
+
+interface Page {
+  ops: string[];
+  links: string[];
+  shapes: Shape[];
+}
+
 export class Pdf {
-  private pages: { ops: string[]; links: string[] }[] = [];
-  private current!: { ops: string[]; links: string[] };
+  private pages: Page[] = [];
+  private current!: Page;
 
   constructor(
     readonly width: number,
@@ -82,8 +112,12 @@ export class Pdf {
     return this.pages.length;
   }
 
+  get sheets(): readonly (readonly Shape[])[] {
+    return this.pages.map(p => p.shapes);
+  }
+
   addPage() {
-    this.current = { ops: [], links: [] };
+    this.current = { ops: [], links: [], shapes: [] };
     this.pages.push(this.current);
   }
 
@@ -95,6 +129,7 @@ export class Pdf {
   text(value: string, x: number, y: number, style: TextStyle) {
     const { size, font = 'text', color = '#10223a', align = 'left' } = style;
     const left = align === 'left' ? x : x - textWidth(value, style) / (align === 'right' ? 1 : 2);
+    this.current.shapes.push({ kind: 'text', value: known(value).join(''), x: left, y, size, font, color });
     this.current.ops.push(`BT /${font} ${n(size)} Tf ${rgb(color)} rg ${n(left)} ${n(this.height - y)} Td (${encode(value)}) Tj ET`);
   }
 
@@ -110,16 +145,19 @@ export class Pdf {
           `${n(l)} ${n(t - r)} l ${n(l)} ${n(t - k)} ${n(l + k)} ${n(t)} ${n(l + r)} ${n(t)} c h`,
         ].join(' ')
       : `${n(l)} ${n(b)} ${n(w)} ${n(h)} re`;
+    this.current.shapes.push({ kind: 'box', x, y, w, h, fill, stroke, radius: r });
     const paint = fill && stroke ? 'B' : fill ? 'f' : 'S';
     this.current.ops.push(`${fill ? `${rgb(fill)} rg ` : ''}${stroke ? `${rgb(stroke)} RG 0.8 w ` : ''}${path} ${paint}`);
   }
 
   line(points: [number, number][], color: string, width = 0.6) {
     const path = points.map(([x, y], i) => `${n(x)} ${n(this.height - y)} ${i ? 'l' : 'm'}`).join(' ');
+    this.current.shapes.push({ kind: 'line', points, color, width });
     this.current.ops.push(`${rgb(color)} RG ${n(width)} w 1 J 1 j ${path} S`);
   }
 
-  link(url: string, x: number, y: number, w: number, h: number) {
+  link(url: string, label: string, x: number, y: number, w: number, h: number) {
+    this.current.shapes.push({ kind: 'link', url, label, x, y, w, h });
     const area = [x, this.height - y - h, x + w, this.height - y].map(n).join(' ');
     this.current.links.push(
       `<< /Type /Annot /Subtype /Link /Rect [${area}] /Border [0 0 0] /A << /S /URI /URI (${encode(encodeURI(url))}) >> >>`,
@@ -138,7 +176,7 @@ export class Pdf {
       `<< /Title ${unicode(this.title)} >>`,
       ...NAMES.flatMap((key, i) => {
         const { name, box, ascent, descent, cap, widths, length } = FONT_INFO[key];
-        const file = atob(FILES[key].slice(FILES[key].indexOf(',') + 1));
+        const file = fontFile(key);
         const at = 4 + i * 3;
         return [
           `<< /Type /Font /Subtype /TrueType /BaseFont /PORTAL+${name} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${widths.join(' ')}] /FontDescriptor ${at + 1} 0 R >>`,

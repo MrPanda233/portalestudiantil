@@ -125,6 +125,7 @@ function subset(t) {
     hmtx: Buffer.concat(keep.map(g => u16(metric(g)[0], metric(g)[1] & 0xffff))),
     loca,
     maxp,
+    name: u16(0, 0, 6), // vacía: los navegadores la exigen para mostrar la letra en pantalla
     post,
     ...(t.prep && { prep: t.prep }),
   };

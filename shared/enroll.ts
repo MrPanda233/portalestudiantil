@@ -141,19 +141,19 @@ export function prereqProblems(career: Career, semIndex: number, subject: Subjec
   const numbered = (i: number) => /^semestre\b/i.test(label(i).trim());
   const out: string[] = [];
   const all = need.codes.flat();
-  if (all.includes(subject.code)) out.push(`Para ver la ${subject.code} pide haber aprobado la misma ${subject.code}.`);
+  if (all.includes(subject.code)) out.push(`La ${subject.code} tiene como prelación a la misma ${subject.code}.`);
   const absent = need.codes.filter(g => !g.some(c => at.has(c)));
   if (absent.length)
     out.push(
       absent.flat().length === 1
-        ? `Pide la ${absent[0][0]}, y esa asignatura no está cargada en esta carrera.`
-        : `Pide ${absent.map(either).join(' y ')}, y esas asignaturas no están cargadas en esta carrera.`,
+        ? `La prela la ${absent[0][0]}, y esa asignatura no está cargada en esta carrera.`
+        : `La prelan ${absent.map(either).join(' y ')}, y esas asignaturas no están cargadas en esta carrera.`,
     );
   if (numbered(semIndex))
     for (const c of all)
       if (c !== subject.code && at.has(c) && numbered(at.get(c)!) && at.get(c)! > semIndex)
-        out.push(`Se ve en ${label(semIndex)} y pide la ${c}, que se ve después, en ${label(at.get(c)!)}.`);
-  if (career.totalUC > 0 && need.uc > career.totalUC) out.push(`Pide ${need.uc} U.C., y la carrera completa tiene ${career.totalUC}.`);
+        out.push(`Se ve en ${label(semIndex)} y la prela la ${c}, que se ve después, en ${label(at.get(c)!)}.`);
+  if (career.totalUC > 0 && need.uc > career.totalUC) out.push(`La prelan ${need.uc} U.C., y la carrera completa tiene ${career.totalUC}.`);
   if (need.unread) out.push(`El sitio no entiende «${need.unread}».`);
   return out;
 }
