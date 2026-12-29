@@ -134,3 +134,16 @@ export async function writeSettings(env: Env, settings: Settings) {
     ).bind(String(settings.reportLimit)),
   ]);
 }
+
+// IPv6: el teléfono cambia el final de su dirección a cada rato; las primeras cuatro partes son las de la casa.
+export function ipGroup(ip: string) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail = ''] = ip.toLowerCase().split('::');
+  const left = head.split(':').filter(Boolean);
+  const right = tail.split(':').filter(Boolean);
+  const all = ip.includes('::') ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return `${all
+    .slice(0, 4)
+    .map(p => p.replace(/^0+(?=.)/, ''))
+    .join(':')}::`;
+}

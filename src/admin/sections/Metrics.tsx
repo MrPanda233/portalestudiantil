@@ -8,6 +8,7 @@ import {
   type Count,
   type CountKind,
   type MetricsAnswer,
+  type Pause,
   type RangeId,
   type Totals,
   type VisitDetail,
@@ -94,7 +95,7 @@ const MEASURES: Measure[] = [
     whole: false,
     lessIsBetter: true,
   },
-  { id: 'cortados', label: 'Pedidos cortados', value: t => t.cut, format: whole, lessIsBetter: true },
+  { id: 'cortados', label: 'Pedidos frenados', value: t => t.cut, format: whole, lessIsBetter: true },
   { id: 'ataques', label: 'Intentos de ataque', value: t => t.attacks, format: whole, lessIsBetter: true },
   { id: 'errores', label: 'Errores', value: t => t.errors, format: whole, lessIsBetter: true },
 ];
@@ -208,7 +209,9 @@ export default function Metrics({ onError }: { onError: (err: unknown) => void }
           {tab === 'resumen' && <Summary data={data} />}
           {tab === 'uso' && <Usage data={data} />}
           {tab === 'visitantes' && <Visitors data={data} range={range} onBlocked={setBlocked} onError={onError} />}
-          {tab === 'seguridad' && <Security data={data} onBlocked={setBlocked} onError={onError} />}
+          {tab === 'seguridad' && (
+            <Security data={data} onBlocked={setBlocked} onPaused={paused => setData(d => d && { ...d, paused })} onError={onError} />
+          )}
         </div>
       )}
     </>
@@ -395,18 +398,32 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 
 // Cuánto del plan gratuito se ha usado hoy y cuántas visitas más caben.
 function DayUsage({ data }: { data: MetricsAnswer }) {
-  const { requests, reports, written, visits } = data.today;
-  const each = visits > 0 ? requests / visits : 0;
+  const { requests, panel, cut, reports, written, visits } = data.today;
+  const byVisits = Math.max(0, requests - panel - cut);
+  const each = visits > 0 ? byVisits / visits : 0;
   return (
-    <Panel title="Lo que gastan las visitas hoy" description="El plan gratuito se renueva todos los días a las 8:00 p. m.">
+    <Panel title="Lo que se ha gastado hoy" description="El plan gratuito se renueva todos los días a las 8:00 p. m.">
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
         <Meter label="Pedidos al servidor" used={requests} limit={FREE_REQUESTS} />
         <Meter label="Escrituras de las métricas" used={written} limit={FREE_ROWS} />
       </div>
+      <dl className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+        {(
+          [
+            [times(visits, 'visita', 'visitas'), byVisits - reports],
+            ['Contar las visitas', reports],
+            ['Este panel', panel],
+            ['Frenados', cut],
+          ] as const
+        ).map(([label, n]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-600">{label}</dt>
+            <dd className="font-bold text-ink">{times(Math.max(0, n), 'pedido', 'pedidos')}</dd>
+          </div>
+        ))}
+      </dl>
       <p className="mt-4 text-sm text-slate-700">
-        {visits === 0
-          ? 'Hoy todavía no hay visitas.'
-          : `${times(visits, 'visita', 'visitas')} hoy, a ${decimal.format(each)} pedidos cada una. ${whole(reports)} de esos pedidos los hicieron las métricas.`}
+        {visits === 0 ? 'Hoy todavía no hay visitas.' : `Cada visita gasta unos ${decimal.format(each)} pedidos.`}
         {visits >= 20 && ` A ese ritmo caben unas ${whole(Math.max(0, (FREE_REQUESTS - requests) / each))} visitas más.`}
       </p>
     </Panel>
@@ -932,7 +949,9 @@ function Attacks({ data }: { data: MetricsAnswer }) {
   const limit = 8;
   return (
     <Panel title="Últimos intentos">
-      <DataTable head={[{ label: 'Cuándo' }, { label: 'Qué intentó' }, { label: 'Dirección que pidió' }, { label: 'IP' }]}>
+      <DataTable
+        head={[{ label: 'Cuándo' }, { label: 'Qué intentó' }, { label: 'Qué pasó' }, { label: 'Dirección que pidió' }, { label: 'IP' }]}
+      >
         {(open ? data.attacks : data.attacks.slice(0, limit)).map(a => {
           const info = data.ips[a.ip];
           return (
@@ -941,7 +960,8 @@ function Attacks({ data }: { data: MetricsAnswer }) {
               <th scope="row" className={`${cell} min-w-44 text-left font-bold text-ink`}>
                 {a.kind}
               </th>
-              <td className={`${cell} min-w-44 break-all text-slate-700`}>{a.target}</td>
+              <td className={`${cell} min-w-44 text-slate-700`}>{outcome(a.kind)}</td>
+              <td className={`${cell} min-w-36 break-all text-slate-700`}>{a.target}</td>
               <td className={`${cell} text-slate-700`}>
                 <span className="whitespace-nowrap">{a.ip}</span>
                 {info && <span className="block text-xs text-slate-600">{placeName(info.country, info.city)}</span>}
@@ -955,7 +975,118 @@ function Attacks({ data }: { data: MetricsAnswer }) {
   );
 }
 
-function Security({ data, onBlocked, onError }: { data: MetricsAnswer; onBlocked: OnBlocked; onError: (err: unknown) => void }) {
+// Qué pasó con cada intento.
+function outcome(kind: string) {
+  if (kind.endsWith('en un formulario')) return 'Sin efecto: el servidor lo trata como texto';
+  if (kind === 'Entrar al panel sin la llave') return 'El panel no abre sin la llave';
+  if (kind === 'Insistir en entrar al panel') return 'En espera de 15 minutos';
+  if (kind === 'Saturar el sitio') return 'Frenado unos segundos';
+  if (/^(Adivinar|Contraseña|Captcha|Entrada)/.test(kind)) return 'Rechazado. A los 5 fallos espera 15 minutos';
+  return 'Cortado al llegar';
+}
+
+function Mitigation({
+  data,
+  onPaused,
+  onError,
+}: {
+  data: MetricsAnswer;
+  onPaused: (paused: Pause[]) => void;
+  onError: (err: unknown) => void;
+}) {
+  const { notify } = useDraft();
+  const [busy, setBusy] = useState<number | null>(null);
+  const { step } = RANGES.find(r => r.id === data.range)!;
+  const { requests, cut } = data.totals;
+  const share = (part: number, all: number) => (all > 0 ? `${decimal.format((part / all) * 100)} %` : '0 %');
+  const end = async (p: Pause) => {
+    setBusy(p.id);
+    try {
+      const { paused } = await api<{ paused: Pause[] }>('metrics/unpause', { method: 'POST', body: { id: p.id } });
+      onPaused(paused);
+      notify('Ese equipo ya puede entrar.');
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Panel
+      title="Mitigación"
+      description="Con 5 ataques en 10 minutos, ese equipo queda fuera 1 hora, y 24 horas si repite. Los demás que usan la misma IP siguen entrando."
+    >
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {(
+          [
+            ['Pedidos atendidos', whole(Math.max(0, requests - cut))],
+            ['Pedidos frenados', whole(cut)],
+            ['Parte frenada', share(cut, requests)],
+            ['Equipos en pausa ahora', whole(data.paused.length)],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-600">{label}</dt>
+            <dd className="text-xl font-bold text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {cut > 0 && (
+        <>
+          <h3 className="mb-2 mt-6 text-sm font-bold text-slate-800">Pedidos frenados</h3>
+          <TimeChart
+            title="Pedidos frenados"
+            points={data.series.map(r => ({ at: r.at, value: r.cut, note: r.cut ? `${share(r.cut, r.requests)} de los pedidos` : '' }))}
+            step={step}
+            format={whole}
+          />
+          <h3 className="mb-2.5 mt-6 text-sm font-bold text-slate-800">Qué los frenó</h3>
+          <BarList
+            rows={topOf(data, 'corte').map(c => ({ key: c.name, label: c.name, value: c.n, text: times(c.n, 'pedido', 'pedidos') }))}
+          />
+        </>
+      )}
+      {data.paused.length > 0 && (
+        <>
+          <h3 className="mt-6 text-sm font-bold text-slate-800">Equipos en pausa</h3>
+          <ul className="divide-y divide-slate-100">
+            {data.paused.map(p => {
+              const [country, city] = p.place.split('|');
+              return (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-bold text-ink">
+                      {p.device}, <span className="break-all">{p.ip}</span>
+                    </span>
+                    <span className="block text-xs text-slate-600">
+                      {placeName(country, city)}. {p.reason}. Hasta el {dateTime(p.until)}
+                      {p.times > 1 && ` Van ${p.times} pausas.`}
+                    </span>
+                  </span>
+                  <Button small busy={busy === p.id} onClick={() => void end(p)}>
+                    Quitar pausa
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function Security({
+  data,
+  onBlocked,
+  onPaused,
+  onError,
+}: {
+  data: MetricsAnswer;
+  onBlocked: OnBlocked;
+  onPaused: (paused: Pause[]) => void;
+  onError: (err: unknown) => void;
+}) {
   const { notify } = useDraft();
   const { step } = RANGES.find(r => r.id === data.range)!;
   const [busy, setBusy] = useState<string | null>(null);
@@ -1001,6 +1132,8 @@ function Security({ data, onBlocked, onError }: { data: MetricsAnswer; onBlocked
         )}
       </Panel>
 
+      <Mitigation data={data} onPaused={onPaused} onError={onError} />
+
       {attackers.length > 0 && (
         <Panel title="De dónde atacan">
           <IpTable data={data} list={attackers} unit="Intentos" onBlocked={onBlocked} />
@@ -1030,24 +1163,9 @@ function Security({ data, onBlocked, onError }: { data: MetricsAnswer; onBlocked
         <BlockForm onBlocked={onBlocked} />
       </Panel>
 
-      <Panel title="Pedidos cortados" description="Lo que el cortafuegos frenó antes de llegar a la base de datos.">
-        {data.totals.cut === 0 ? (
-          <Empty>Nada que frenar en este periodo.</Empty>
-        ) : (
-          <>
-            <TimeChart title="Pedidos cortados" points={data.series.map(r => ({ at: r.at, value: r.cut }))} step={step} format={whole} />
-            <div className="mt-5">
-              <BarList
-                rows={topOf(data, 'corte').map(c => ({ key: c.name, label: c.name, value: c.n, text: times(c.n, 'pedido', 'pedidos') }))}
-              />
-            </div>
-          </>
-        )}
-      </Panel>
-
       {cutIps.length > 0 && (
-        <Panel title="IP con pedidos cortados">
-          <IpTable data={data} list={cutIps} unit="Cortados" onBlocked={onBlocked} />
+        <Panel title="IP con pedidos frenados">
+          <IpTable data={data} list={cutIps} unit="Frenados" onBlocked={onBlocked} />
         </Panel>
       )}
 

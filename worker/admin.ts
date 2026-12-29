@@ -32,7 +32,7 @@ import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
 import { describeDevice } from './device';
 import { uploadMedia } from './media';
-import { adminMetrics, ipGroup, recordAttack, whereFrom } from './metrics';
+import { adminMetrics, recordAttack, whereFrom } from './metrics';
 import { adminNews } from './news';
 import {
   DAY,
@@ -40,6 +40,7 @@ import {
   MINUTE,
   countSince,
   fail,
+  ipGroup,
   ipHashOf,
   ipOf,
   isHttps,
@@ -257,7 +258,7 @@ const FAILED: Record<string, string> = {
 };
 
 function recordAttempt(request: Request, env: Env, ipHash: string, kind: string, ok: boolean) {
-  if (!ok) recordAttack(request, env, FAILED[kind] ?? 'Entrada fallida al panel');
+  if (!ok) recordAttack(request, env, FAILED[kind] ?? 'Entrada fallida al panel', 'Clave, llave o captcha incorrecto');
   return env.DB.batch([
     env.DB.prepare(`INSERT INTO admin_attempts (ip_hash, kind, ok, created_at) VALUES (?, ?, ?, ?)`).bind(
       ipHash,
@@ -365,7 +366,7 @@ async function login(request: Request, env: Env, key: CryptoKey) {
   const ipHash = await ipHashOf(request, key);
   const blocked = await tooManyAttempts(env, ipHash);
   if (blocked) {
-    recordAttack(request, env, 'Insistir en entrar al panel');
+    recordAttack(request, env, 'Insistir en entrar al panel', 'Espera de 15 minutos');
     return fail(blocked, 429);
   }
 
@@ -402,7 +403,7 @@ async function setup(request: Request, env: Env, key: CryptoKey) {
   const ipHash = await ipHashOf(request, key);
   const blocked = await tooManyAttempts(env, ipHash);
   if (blocked) {
-    recordAttack(request, env, 'Insistir en entrar al panel');
+    recordAttack(request, env, 'Insistir en entrar al panel', 'Espera de 15 minutos');
     return fail(blocked, 429);
   }
 
@@ -864,7 +865,7 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
 export async function handleAdmin(request: Request, env: Env, key: CryptoKey) {
   // Sin puerta abierta, el panel no existe.
   if (!(await doorOpen(request, key, env))) {
-    recordAttack(request, env, 'Entrar al panel sin la llave');
+    recordAttack(request, env, 'Entrar al panel sin la llave', 'Panel cerrado con llave');
     return fail('No encontrado.', 404);
   }
   if (request.method !== 'GET') {

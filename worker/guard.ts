@@ -4,6 +4,7 @@
 import { fail, json, type Env } from './http';
 import { attackInUrl } from './attacks';
 import { isBlocked } from './metrics';
+import { isPaused, strike } from './mitigation';
 
 // Programas y robots que no son un navegador. Un atacante puede disfrazarse, pero esto corta los scripts sencillos.
 const NOT_A_BROWSER =
@@ -31,7 +32,10 @@ export async function guard(request: Request, env: Env): Promise<Cut | null> {
   const { pathname } = url;
   const attack = attackInUrl(url);
   // La misma respuesta que da cualquier dirección que no existe: no da pistas.
-  if (attack) return cut('Intento de ataque', fail('No encontrado.', 404), attack);
+  if (attack) {
+    strike(request, env, attack);
+    return cut('Intento de ataque', fail('No encontrado.', 404), attack);
+  }
   if (!ALLOWED_METHODS.has(request.method)) return cut('Método no permitido', fail('Método no permitido.', 405));
   if (request.url.length > 2000) return cut('Dirección demasiado larga', fail('Dirección demasiado larga.', 414));
 
@@ -43,8 +47,11 @@ export async function guard(request: Request, env: Env): Promise<Cut | null> {
     return cut('Pedido desde otra página', fail('Acceso no permitido.', 403));
 
   // Al panel no se le aplica el bloqueo: ya está cerrado con la llave y un administrador no puede quedarse fuera.
-  if (pathname !== '/admin' && !pathname.startsWith('/api/admin/') && (await isBlocked(request, env)))
-    return cut('IP bloqueada', json({ error: 'Acceso bloqueado.', blocked: true }, 403));
+  if (pathname !== '/admin' && !pathname.startsWith('/api/admin/')) {
+    const blocked = () => json({ error: 'Acceso bloqueado.', blocked: true }, 403);
+    if (await isBlocked(request, env)) return cut('IP bloqueada', blocked());
+    if (await isPaused(request, env)) return cut('Pausa automática', blocked());
+  }
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const writes = request.method !== 'GET' && request.method !== 'HEAD';

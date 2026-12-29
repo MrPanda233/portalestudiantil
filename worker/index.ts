@@ -49,7 +49,7 @@ function watchBody(request: Request, env: Env) {
       .text()
       .then(text => {
         const attack = attackInBody(text);
-        if (attack) recordAttack(copy, env, attack);
+        if (attack) recordAttack(copy, env, `${attack} en un formulario`);
       })
       .catch(() => {}),
   );

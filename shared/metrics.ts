@@ -76,6 +76,7 @@ export type CountKind =
   | 'perdida'
   | 'corte'
   | 'cortada'
+  | 'panel'
   | 'ataque'
   | 'atacante'
   | 'ip'
@@ -114,10 +115,24 @@ export interface Attack {
   target: string;
 }
 
+// Equipo que atacó varias veces y quedó fuera un rato (worker/mitigation.ts).
+export interface Pause {
+  id: number;
+  ip: string;
+  device: string;
+  place: string; // país|ciudad
+  until: number;
+  at: number;
+  times: number;
+  reason: string;
+}
+
 // Lo que se ha gastado hoy del plan gratuito. El día empieza a las 8:00 p. m. de Venezuela.
 export interface DayUse {
-  requests: number; // pedidos al servidor
-  reports: number; // de esos, los que hicieron las métricas
+  requests: number; // todos los pedidos al servidor
+  panel: number; // de esos, los del panel de administración
+  cut: number; // los que se frenaron
+  reports: number; // los que hicieron las métricas
   written: number; // filas que escribieron las métricas
   visits: number;
 }
@@ -135,6 +150,7 @@ export interface MetricsAnswer {
   online: number;
   blocked: BlockedIp[];
   attacks: Attack[]; // los más recientes
+  paused: Pause[];
   today: DayUse;
   adminsOnline: number;
   you: string; // la IP de quien mira

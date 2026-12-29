@@ -30,7 +30,8 @@ import {
   type VisitRow,
 } from '../shared/metrics';
 import { describeDevice, readAgent } from './device';
-import { DAY, HOUR, MINUTE, fail, ipOf, json, readJson, sameOrigin, type Env } from './http';
+import { endPause, listPauses } from './mitigation';
+import { DAY, HOUR, MINUTE, fail, ipGroup, ipOf, json, readJson, sameOrigin, type Env } from './http';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS metric_time (at INTEGER PRIMARY KEY, visits INTEGER NOT NULL, loads INTEGER NOT NULL, load_ms INTEGER NOT NULL, views INTEGER NOT NULL, clicks INTEGER NOT NULL, click_ms INTEGER NOT NULL, requests INTEGER NOT NULL, request_ms INTEGER NOT NULL, errors INTEGER NOT NULL, cut INTEGER NOT NULL, attacks INTEGER NOT NULL)`,
@@ -146,8 +147,8 @@ function add(changes: Partial<Totals>) {
   pending.time.set(at, row);
 }
 
-function count(kind: CountKind, name: string, n = 1, ms = 0) {
-  const at = Date.now() - (Date.now() % SLOT);
+function count(kind: CountKind, name: string, n = 1, ms = 0, slot = SLOT) {
+  const at = Date.now() - (Date.now() % slot);
   let label = name;
   let key = `${at}|${kind}|${label}`;
   if (!pending.counts.has(key) && pending.counts.size >= MAX_NAMES) {
@@ -159,19 +160,6 @@ function count(kind: CountKind, name: string, n = 1, ms = 0) {
   row.ms += ms;
   row.max = Math.max(row.max, ms);
   pending.counts.set(key, row);
-}
-
-// IPv6: el teléfono cambia el final de su dirección a cada rato; las primeras cuatro partes son las de la casa.
-export function ipGroup(ip: string) {
-  if (!ip.includes(':') || ip.includes('.')) return ip;
-  const [head, tail = ''] = ip.toLowerCase().split('::');
-  const left = head.split(':').filter(Boolean);
-  const right = tail.split(':').filter(Boolean);
-  const all = ip.includes('::') ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
-  return `${all
-    .slice(0, 4)
-    .map(p => p.replace(/^0+(?=.)/, ''))
-    .join(':')}::`;
 }
 
 const short = (text: unknown, max: number) =>
@@ -212,6 +200,8 @@ export function recordRequest(request: Request, env: Env, status: number, ms: nu
     if (fullDay === today()) return;
     const { pathname } = new URL(request.url);
     asked++;
+    // Aparte y una sola fila por día, para no confundirlo con lo que gastan las visitas.
+    if (pathname.startsWith('/api/admin/') && status < 400) count('panel', 'panel', 1, 0, DAY);
     // Los envíos de métricas y el propio panel de métricas no se cuentan: subirían solos.
     if (pathname === '/api/metrics' && !cut) return;
     if (pathname.startsWith('/api/admin/metrics')) return;
@@ -236,16 +226,22 @@ export function recordRequest(request: Request, env: Env, status: number, ms: nu
   }
 }
 
-// Anota un intento de ataque. Nunca se guarda lo que escribieron como usuario o contraseña.
-export function recordAttack(request: Request, env: Env, kind: string, target?: string) {
+// Anota un intento de ataque. `stop` dice qué lo frenó cuando no fue el cortafuegos (ese ya lo anota con el pedido).
+// Nunca se guarda lo que escribieron como usuario o contraseña.
+export function recordAttack(request: Request, env: Env, kind: string, stop?: string) {
   try {
     if (fullDay === today()) return;
     const from = whereFrom(request);
     add({ attacks: 1 });
     count('ataque', kind);
     count('atacante', from.ip);
+    if (stop) {
+      add({ cut: 1 });
+      count('corte', stop);
+      count('cortada', from.ip);
+    }
     if (pending.attacks.length < MAX_ATTACKS)
-      pending.attacks.push({ at: Date.now(), ip: from.ip, kind, target: short(target ?? new URL(request.url).pathname, 80) });
+      pending.attacks.push({ at: Date.now(), ip: from.ip, kind, target: short(new URL(request.url).pathname, 80) });
     seenIp(from);
     schedule(env);
   } catch (error) {
@@ -530,8 +526,12 @@ export async function adminMetrics(
   if (request.method === 'GET') {
     const range = RANGES.find(r => r.id === url.searchParams.get('rango'))?.id ?? '24h';
     if (!id) {
-      const [data, adminsOnline] = await Promise.all([withSchema(env, () => overview(env, range)), tools.adminsOnline()]);
-      return json({ ...data, adminsOnline, you: ipGroup(ipOf(request)) } satisfies MetricsAnswer);
+      const [data, adminsOnline, paused] = await Promise.all([
+        withSchema(env, () => overview(env, range)),
+        tools.adminsOnline(),
+        listPauses(env),
+      ]);
+      return json({ ...data, adminsOnline, paused, you: ipGroup(ipOf(request)) } satisfies MetricsAnswer);
     }
     if (id === 'visits' && !sub) return json(await withSchema(env, () => listVisits(url, env, range)));
     if (id === 'visits' && sub && /^[0-9a-f-]{36}$/.test(sub)) {
@@ -540,6 +540,13 @@ export async function adminMetrics(
       return json({ events: JSON.parse(`[${row.trail}]`) } satisfies VisitDetail);
     }
     return fail('No encontrado.', 404);
+  }
+
+  if (request.method === 'POST' && id === 'unpause' && !sub) {
+    const ip = await endPause(env, Number((await readJson(request))?.id) || 0);
+    if (!ip) return fail('Esa pausa ya no existe.', 404);
+    await tools.log('Quitó una pausa automática', ip);
+    return json({ paused: await listPauses(env) });
   }
 
   if (request.method === 'POST' && (id === 'block' || id === 'unblock') && !sub) {
@@ -571,7 +578,7 @@ export async function adminMetrics(
 }
 
 // La misma respuesta sirve unos segundos: dos administradores mirando a la vez no leen la base dos veces.
-type Answer = Omit<MetricsAnswer, 'you' | 'adminsOnline'>;
+type Answer = Omit<MetricsAnswer, 'you' | 'adminsOnline' | 'paused'>;
 const answers = new Map<RangeId, { at: number; data: Answer }>();
 
 interface TimeRow {
@@ -631,7 +638,9 @@ async function overview(env: Env, id: RangeId): Promise<Answer> {
     env.DB.prepare(`SELECT MIN(at) AS at FROM metric_time`),
     env.DB.prepare(`SELECT * FROM metric_use WHERE day = ?`).bind(today()),
     env.DB.prepare(`SELECT at, ip, kind, target FROM metric_attacks WHERE at >= ? ORDER BY at DESC LIMIT 60`).bind(since),
-    env.DB.prepare(`SELECT SUM(visits) AS visits FROM metric_time WHERE at >= ?`).bind(now - (now % DAY)),
+    env.DB.prepare(
+      `SELECT SUM(visits) AS visits, SUM(cut) AS cut, (SELECT n FROM metric_count WHERE at = ?1 AND kind = 'panel' AND name = 'panel') AS panel FROM metric_time WHERE at >= ?1`,
+    ).bind(now - (now % DAY)),
   ]);
 
   const rows = new Map((series.results as TimeRow[]).map(r => [r.at, toTotals(r)]));
@@ -677,6 +686,7 @@ async function overview(env: Env, id: RangeId): Promise<Answer> {
   }
 
   const spent = use.results[0] as Spent | undefined;
+  const ofDay = day.results[0] as { visits: number | null; cut: number | null; panel: number | null } | undefined;
   const looked = [series, before, counts, online, first, attacks, day].reduce((sum, r) => sum + (r.meta.rows_read ?? 0), known.length);
   waitUntil(
     env.DB.prepare(`INSERT INTO metric_use VALUES (?, 0, ?, 0, 0) ON CONFLICT (day) DO UPDATE SET looked = looked + excluded.looked`)
@@ -702,9 +712,11 @@ async function overview(env: Env, id: RangeId): Promise<Answer> {
     attacks: attacks.results as unknown as Attack[],
     today: {
       requests: spent?.asked ?? 0,
+      panel: ofDay?.panel ?? 0,
+      cut: ofDay?.cut ?? 0,
       reports: spent?.sent ?? 0,
       written: spent?.written ?? 0,
-      visits: (day.results[0] as { visits: number | null } | undefined)?.visits ?? 0,
+      visits: ofDay?.visits ?? 0,
     },
     full: isFull(spent),
     slow: (spent?.looked ?? 0) + looked > DAILY_READS,

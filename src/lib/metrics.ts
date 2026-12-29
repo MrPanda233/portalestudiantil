@@ -13,6 +13,7 @@ const CHECK_EVERY = 20_000;
 const EVERY = 60_000;
 const ALIVE_EVERY = 180_000; // aviso de que sigue en la página, para "en línea ahora"
 const MANY = 15; // de aquí en adelante, un envío cada cinco minutos
+const SHORT_STAY = 15_000;
 const MAX_WAITING = 160;
 const PER_REPORT = 80;
 
@@ -227,6 +228,13 @@ function pausedToday() {
   }
 }
 
+// Al cambiar de pestaña se manda lo pendiente por si no vuelve. Si solo miró un momento y no tocó nada, espera al próximo envío.
+function worthSending() {
+  if (load || waiting.some(e => e[1] !== 'd')) return true;
+  const stay = waiting.reduce((sum, e) => sum + e[3], 0);
+  return stay >= SHORT_STAY && Date.now() - lastSent >= (sentCount < MANY ? SHORT_STAY : EVERY);
+}
+
 export function startMetrics() {
   if (started || pausedToday() || typeof crypto.randomUUID !== 'function') return;
   started = true;
@@ -244,7 +252,7 @@ export function startMetrics() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       closeSection();
-      if (waiting.length || load) void send();
+      if (worthSending()) void send();
     } else if (section) sectionSince = performance.now();
   });
 
