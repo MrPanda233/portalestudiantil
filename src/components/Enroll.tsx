@@ -3,7 +3,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
-import { ArrowDown, ArrowRight, ChevronDown, CircleAlert, Copy, ExternalLink, ListChecks, Lock, NotebookPen, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  ChevronDown,
+  CircleAlert,
+  Copy,
+  ExternalLink,
+  FileDown,
+  ListChecks,
+  Lock,
+  NotebookPen,
+  Trash2,
+} from 'lucide-react';
 import { groupCareers, type Career } from '../../shared/content';
 import { ENROLL_INTRO, ENROLL_NOTE, careerEntries, freeCodes, outlook, skipped, type Option } from '../../shared/enroll';
 import { useContent } from '../content/ContentContext';
@@ -93,7 +105,7 @@ function CheckRow({
 
 function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onMarks: (next: Marks) => void }) {
   const { content } = useContent();
-  const { copy } = useUi();
+  const { copy, notify } = useUi();
   const entries = useMemo(() => careerEntries(career), [career]);
   const free = useMemo(() => new Set(freeCodes(content)), [content]);
   const closed = useMemo(() => new Set(content.enroll?.closed), [content.enroll?.closed]);
@@ -186,6 +198,20 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
     copy(blocks.join('\n\n'), 'Lista copiada', `${plural(pick.length, 'asignatura', 'asignaturas')}, ${load} U.C.`);
   };
 
+  const [making, setMaking] = useState(false);
+  const getPdf = async () => {
+    setMaking(true);
+    try {
+      const { downloadPensum } = await import('../lib/pensumPdf');
+      downloadPensum(content, career, { done, pick });
+      notify('PDF listo', 'Búscalo en tus descargas.');
+    } catch {
+      notify('No se pudo crear el PDF', 'Recarga la página e inténtalo otra vez.');
+    } finally {
+      setMaking(false);
+    }
+  };
+
   // De las que piensa inscribir, las que ya tienen el trabajo en el plan de curso.
   const ahead = [...entries.keys()].filter(c => pick.includes(c) && entries.get(c)!.subject.inPlan);
 
@@ -231,6 +257,19 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
             className="h-full origin-left rounded-full bg-brand-700 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
             style={{ transform: `scaleX(${percent / 100})` }}
           />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="min-w-0 flex-1 basis-64 text-sm text-slate-600">
+            Pensum completo con lo aprobado en verde, lo que piensas inscribir y los asesores del lapso {content.lapso.id}.
+          </p>
+          <button
+            type="button"
+            onClick={() => void getPdf()}
+            disabled={making}
+            className={`${quietButton} w-full justify-center sm:w-auto`}
+          >
+            <FileDown className="h-4 w-4" aria-hidden="true" /> {making ? 'Creando…' : 'Descargar PDF'}
+          </button>
         </div>
       </div>
 
