@@ -12,7 +12,7 @@
 // Quién es quién:
 // - Sesión: cookie firmada por navegador, que JavaScript no puede leer. Decide de quién es cada
 //   comentario, y por eso solo su autor puede editarlo o eliminarlo.
-// - IP y dispositivo: se detectan, pero se guardan cifrados. Nunca se guarda la IP real.
+// - IP y dispositivo: se detectan, pero se guardan cifrados. Con el comentario no queda la IP real.
 import { EDIT_WINDOW_MS, MIN_FILL_MS, REACTIONS, isNick, type CommentDto, type CommentsPage, type Identity } from '../shared/comments';
 import { createChallenge, issuePass, readPass, readToken, sameText, sign } from './captcha';
 import { DAY, MINUTE, countSince, fail, json, readJson, recentSettings, sameOrigin, type Env, type Settings } from './http';

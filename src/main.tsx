@@ -7,6 +7,7 @@ import { Recover } from './components/Recover';
 import { ContentProvider } from './content/ContentContext';
 import './index.css';
 import { keepTogglesInPlace } from './lib/keepInPlace';
+import { startMetrics } from './lib/metrics';
 
 keepTogglesInPlace();
 
@@ -16,7 +17,8 @@ const AdminApp = lazyPage(() => import('./admin/AdminApp'));
 const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
 const root = createRoot(document.getElementById('root')!);
 
-const showSite = () =>
+const showSite = () => {
+  startMetrics();
   root.render(
     <Recover>
       <ContentProvider>
@@ -24,6 +26,7 @@ const showSite = () =>
       </ContentProvider>
     </Recover>,
   );
+};
 
 const showAdmin = () =>
   root.render(

@@ -23,6 +23,7 @@ import { ENROLL_INTRO, ENROLL_NOTE, careerEntries, freeCodes, outlook, skipped, 
 import { useContent } from '../content/ContentContext';
 import { linkTo, ownSection } from '../lib/links';
 import { useEnrollMarks, type Marks } from '../lib/enrollStore';
+import { trackUse } from '../lib/metrics';
 import type { Sheet } from '../lib/pensumPdf';
 import { Dropdown } from './Dropdown';
 import { EASE_OUT, SectionHeading, SubjectTag, useUi } from './ui';
@@ -95,6 +96,7 @@ function CheckRow({
       >
         <input
           type="checkbox"
+          data-m={checked ? 'Desmarcar asignatura' : 'Marcar asignatura'}
           checked={checked}
           disabled={disabled}
           onChange={e => onChange(e.target.checked)}
@@ -203,6 +205,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
       ...[...bySemester].map(([semester, lines]) => [semester.toUpperCase(), ...lines].join('\n')),
       `TOTAL: ${plural(pick.length, 'asignatura', 'asignaturas')}, ${load} U.C.`,
     ];
+    trackUse('Lista de inscripción copiada');
     copy(blocks.join('\n\n'), 'Lista copiada', `${plural(pick.length, 'asignatura', 'asignaturas')}, ${load} U.C.`);
   };
 
@@ -213,6 +216,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
     try {
       const { downloadPensum } = await import('../lib/pensumPdf');
       downloadPensum(content, career, { done, pick }, sheet);
+      trackUse(`PDF del pensum ${sheet}`);
       notify('PDF listo', 'Búscalo en tus descargas.');
     } catch {
       notify('No se pudo crear el PDF', 'Recarga la página e inténtalo otra vez.');
@@ -596,6 +600,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
               <button
                 type="button"
                 onClick={goResults}
+                data-m="Puedes inscribir"
                 className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white transition-colors hover:bg-brand-800"
               >
                 Puedes inscribir {plural(available, 'asignatura', 'asignaturas')}

@@ -1,7 +1,8 @@
 // Cortafuegos de /api y /admin. Corta lo que no viene de un navegador y frena a quien pide demasiado seguido.
 // Lo que se corta aquí no llega a la base de datos, pero Cloudflare igual lo cuenta como pedido del día.
 // Para frenarlo antes de que cuente hace falta un dominio propio con las reglas de Cloudflare.
-import { fail, type Env } from './http';
+import { fail, json, type Env } from './http';
+import { isBlocked } from './metrics';
 
 // Programas y robots que no son un navegador. Un atacante puede disfrazarse, pero esto corta los scripts sencillos.
 const NOT_A_BROWSER =
@@ -15,26 +16,39 @@ const tooMany = () => {
   return response;
 };
 
-// Devuelve una respuesta si hay que cortar el pedido; null si puede seguir.
-export async function guard(request: Request, env: Env): Promise<Response | null> {
-  if (!ALLOWED_METHODS.has(request.method)) return fail('Método no permitido.', 405);
-  if (request.url.length > 2000) return fail('Dirección demasiado larga.', 414);
+interface Cut {
+  response: Response;
+  reason: string; // sale en las métricas del panel
+}
+
+const cut = (reason: string, response: Response): Cut => ({ reason, response });
+
+// Devuelve la respuesta y el motivo si hay que cortar el pedido; null si puede seguir.
+export async function guard(request: Request, env: Env): Promise<Cut | null> {
+  const { pathname } = new URL(request.url);
+  if (!ALLOWED_METHODS.has(request.method)) return cut('Método no permitido', fail('Método no permitido.', 405));
+  if (request.url.length > 2000) return cut('Dirección demasiado larga', fail('Dirección demasiado larga.', 414));
 
   const agent = request.headers.get('User-Agent') ?? '';
-  if (agent.length < 10 || NOT_A_BROWSER.test(agent)) return fail('Acceso no permitido.', 403);
+  if (agent.length < 10 || NOT_A_BROWSER.test(agent)) return cut('Programa o robot', fail('Acceso no permitido.', 403));
   // Otra página no puede usar el navegador del visitante para pedirle datos a la API.
   // /admin queda fuera: a ese enlace se llega desde WhatsApp u otro sitio.
-  if (new URL(request.url).pathname.startsWith('/api/') && request.headers.get('Sec-Fetch-Site') === 'cross-site')
-    return fail('Acceso no permitido.', 403);
+  if (pathname.startsWith('/api/') && request.headers.get('Sec-Fetch-Site') === 'cross-site')
+    return cut('Pedido desde otra página', fail('Acceso no permitido.', 403));
+
+  // Al panel no se le aplica el bloqueo: ya está cerrado con la llave y un administrador no puede quedarse fuera.
+  if (pathname !== '/admin' && !pathname.startsWith('/api/admin/') && (await isBlocked(request, env)))
+    return cut('IP bloqueada', json({ error: 'Acceso bloqueado.', blocked: true }, 403));
 
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const writes = request.method !== 'GET' && request.method !== 'HEAD';
   // Las fotos van aparte: una sola visita puede pedir muchas a la vez.
-  const photo = /^\/api\/(news\/)?media\/\d+$/.test(new URL(request.url).pathname);
-  const limiter = writes ? env.LIMITE_ESCRITURA : photo ? env.LIMITE_FOTOS : env.LIMITE_LECTURA;
+  const photo = /^\/api\/(news\/)?media\/\d+$/.test(pathname);
+  const limiter =
+    pathname === '/api/metrics' ? env.LIMITE_METRICAS : writes ? env.LIMITE_ESCRITURA : photo ? env.LIMITE_FOTOS : env.LIMITE_LECTURA;
   if (limiter) {
     const { success } = await limiter.limit({ key: ip });
-    if (!success) return tooMany();
+    if (!success) return cut('Demasiados pedidos seguidos', tooMany());
   }
   return null;
 }

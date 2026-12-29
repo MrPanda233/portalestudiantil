@@ -5,6 +5,7 @@ import { SmilePlus } from 'lucide-react';
 import { REACTIONS } from '../../shared/comments';
 import { Emoji } from './Emoji';
 import { EASE_OUT, useUi } from './ui';
+import { trackUse } from '../lib/metrics';
 
 export function ReactionBar({
   url,
@@ -35,6 +36,7 @@ export function ReactionBar({
       };
       if (!response.ok) throw new Error(result.error ?? 'Inténtalo otra vez.');
       onChange(result.reactions, result.mine);
+      if (result.mine) trackUse('Reacción');
     } catch (reason) {
       notify('No se pudo reaccionar', reason instanceof Error ? reason.message : '');
     }
@@ -59,6 +61,7 @@ export function ReactionBar({
               whileTap={{ scale: 0.88 }}
               transition={{ type: 'spring', stiffness: 520, damping: 24 }}
               aria-pressed={mine}
+              data-m={`Reacción ${emoji}`}
               aria-label={`${emoji} ${reactions[emoji]} ${reactions[emoji] === 1 ? 'reacción' : 'reacciones'}`}
               className={`inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-sm tabular-nums transition-colors ${mine ? 'bg-blue-100 font-bold text-brand-800 ring-1 ring-inset ring-blue-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
             >
@@ -99,6 +102,7 @@ export function ReactionBar({
                   whileHover={{ scale: 1.2, y: -2 }}
                   whileTap={{ scale: 0.85 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 20, delay: index * 0.02 }}
+                  data-m={`Reacción ${emoji}`}
                   aria-label={`Reaccionar con ${emoji}`}
                   aria-pressed={chosen === emoji}
                   className={`flex h-11 w-11 items-center justify-center rounded-full ${chosen === emoji ? 'bg-blue-100 ring-1 ring-inset ring-blue-300' : ''}`}

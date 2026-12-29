@@ -42,6 +42,7 @@ import { Strip } from './components/Strip';
 import { CopyButton, EASE_OUT, UiContext } from './components/ui';
 import { useContent } from './content/ContentContext';
 import { getCaracasDateKey } from './lib/dates';
+import { trackSection } from './lib/metrics';
 import { loadMotionFeatures } from './lib/motionFeatures';
 
 type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'nota' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
@@ -231,6 +232,8 @@ export default function App() {
   const currentFixed = TABS.find(t => t.id === shownTab);
   const CurrentIcon = openCareer ? careerIcon(openCareer.icon) : (currentFixed?.Icon ?? CalendarDays);
   const currentLabel = openCareer ? `${openCareer.short} (${openCareer.id})` : (currentFixed?.label ?? 'Cronograma general');
+
+  useEffect(() => trackSection(currentLabel), [currentLabel]);
 
   // Con una sola sección visible, el grupo sobra y la sección va suelta.
   const renderGroup = (group: TabGroup, label: string, Icon: LucideIcon) => {

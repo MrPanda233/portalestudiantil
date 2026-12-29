@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { CircleCheck, CircleX, ClipboardCheck, Minus, Plus } from 'lucide-react';
 import { GRADES_INTRO, GRADES_NOTE, MAX_GOALS, PASS_GRADE, goalsToPass, gradeOf } from '../../shared/grades';
+import { trackUse } from '../lib/metrics';
 import { useContent } from '../content/ContentContext';
 import { EASE_OUT, SectionHeading } from './ui';
 
@@ -172,7 +173,7 @@ function GradeTable({ done, total, onPick }: { done: number; total: number; onPi
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody data-m="Casilla de la tabla de notas">
             {NUMBERS.map(row => (
               <tr key={row}>
                 <th scope="row" aria-label={`${row} logrados`} className="sticky left-0 z-10 bg-white p-0">
@@ -220,7 +221,14 @@ function GradeTable({ done, total, onPick }: { done: number; total: number; onPi
 export function Grade() {
   const { content } = useContent();
   const [{ done, total }, setPick] = useState({ done: 6, total: 10 });
-  const pick = (d: number, t: number) => setPick({ done: d, total: t });
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const pick = (d: number, t: number) => {
+    setPick({ done: d, total: t });
+    // Varios toques seguidos hasta llegar a la nota cuentan como una prueba.
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => trackUse('Tabla de notas'), 1500);
+  };
   return (
     <>
       <SectionHeading Icon={ClipboardCheck} title="Nota final" />

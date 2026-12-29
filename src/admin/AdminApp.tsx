@@ -6,6 +6,7 @@ import { takeStart } from '../lib/panelStart';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'motion/react';
 import {
   CalendarDays,
+  ChartLine,
   CircleHelp,
   ClipboardCheck,
   ExternalLink,
@@ -51,6 +52,7 @@ const Front = lazyPage(() => import('./sections/Front'));
 const HelpEditor = lazyPage(() => import('./sections/HelpEditor'));
 const News = lazyPage(() => import('./sections/News'));
 const Comments = lazyPage(() => import('./sections/Comments'));
+const Metrics = lazyPage(() => import('./sections/Metrics'));
 const HistoryView = lazyPage(() => import('./sections/History'));
 const Account = lazyPage(() => import('./sections/Account'));
 
@@ -67,6 +69,7 @@ export type SectionId =
   | 'ayuda'
   | 'novedades'
   | 'comentarios'
+  | 'metricas'
   | 'historial'
   | 'cuenta';
 
@@ -86,6 +89,7 @@ const SECTIONS: { id: SectionId; label: string; Icon: LucideIcon; group: '' | 'C
   { id: 'ayuda', label: 'Ayuda y preguntas', Icon: CircleHelp, group: 'Contenido' },
   { id: 'novedades', label: 'Novedades', Icon: Megaphone, group: 'Comunidad' },
   { id: 'comentarios', label: 'Comentarios', Icon: MessagesSquare, group: 'Comunidad' },
+  { id: 'metricas', label: 'Métricas y seguridad', Icon: ChartLine, group: 'Sistema' },
   { id: 'historial', label: 'Historial', Icon: History, group: 'Sistema' },
   { id: 'cuenta', label: 'Mi cuenta', Icon: UserCog, group: 'Sistema' },
 ];
@@ -708,6 +712,7 @@ function Dashboard({
                       {section === 'ayuda' && <HelpEditor />}
                       {section === 'novedades' && <News onError={handleError} />}
                       {section === 'comentarios' && <Comments onError={handleError} />}
+                      {section === 'metricas' && <Metrics onError={handleError} />}
                       {section === 'historial' && (
                         <HistoryView dirty={dirty} currentVersion={saved?.version ?? 0} onRestored={replaceContent} onError={handleError} />
                       )}

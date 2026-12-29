@@ -29,7 +29,9 @@ import { DEFAULT_CONTENT } from '../shared/default-content';
 import { ContentError, validateContent, type SiteContent } from '../shared/content';
 import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
+import { describeDevice } from './device';
 import { uploadMedia } from './media';
+import { adminMetrics, ipGroup } from './metrics';
 import { adminNews } from './news';
 import {
   DAY,
@@ -38,6 +40,7 @@ import {
   countSince,
   fail,
   ipHashOf,
+  ipOf,
   isHttps,
   json,
   readJson,
@@ -128,38 +131,15 @@ const readCookie = (request: Request) =>
 const cookieHeader = (request: Request, value: string, maxAge: number) =>
   `${COOKIE}=${value}; Path=/api/admin; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${isHttps(request) ? '; Secure' : ''}`;
 
-function describeDevice(agent: string) {
-  const os = /Android/.test(agent)
-    ? 'Android'
-    : /iPhone|iPad/.test(agent)
-      ? 'iPhone o iPad'
-      : /Windows/.test(agent)
-        ? 'Windows'
-        : /Mac OS/.test(agent)
-          ? 'Mac'
-          : /Linux/.test(agent)
-            ? 'Linux'
-            : 'Otro sistema';
-  const browser = /Edg\//.test(agent)
-    ? 'Edge'
-    : /OPR\//.test(agent)
-      ? 'Opera'
-      : /Firefox\//.test(agent)
-        ? 'Firefox'
-        : /Chrome\//.test(agent)
-          ? 'Chrome'
-          : /Safari\//.test(agent)
-            ? 'Safari'
-            : 'otro navegador';
-  return `${browser} en ${os}`;
-}
-
 interface Session {
   user: AdminUser;
   tokenHash: string;
 }
 
-async function createSession(request: Request, env: Env, username: string, ipHash: string) {
+// La IP de la sesión, cifrada: sirve para que nadie bloquee desde el panel a un administrador conectado.
+const groupHash = async (key: CryptoKey, ip: string) => (await sign(key, `ip|${ipGroup(ip)}`)).slice(0, 32);
+
+async function createSession(request: Request, env: Env, username: string, key: CryptoKey) {
   const token = toB64(crypto.getRandomValues(new Uint8Array(32)))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -168,7 +148,15 @@ async function createSession(request: Request, env: Env, username: string, ipHas
   await env.DB.prepare(
     `INSERT INTO admin_sessions (token_hash, username, created_at, expires_at, last_seen, ip_hash, agent) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(await sha256(token), username, now, now + SESSION_TTL, now, ipHash, (request.headers.get('User-Agent') ?? '').slice(0, 300))
+    .bind(
+      await sha256(token),
+      username,
+      now,
+      now + SESSION_TTL,
+      now,
+      await groupHash(key, ipOf(request)),
+      (request.headers.get('User-Agent') ?? '').slice(0, 300),
+    )
     .run();
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM admin_sessions WHERE expires_at < ? OR last_seen < ?`).bind(now, now - SESSION_IDLE),
@@ -367,7 +355,7 @@ async function login(request: Request, env: Env, key: CryptoKey) {
   await recordAttempt(env, ipHash, 'login', ok);
   if (!ok || !row) return fail('Usuario o contraseña incorrectos.', 401);
 
-  const { cookie } = await createSession(request, env, row.username, ipHash);
+  const { cookie } = await createSession(request, env, row.username, key);
   await log(env, row.username, 'Inició sesión', describeDevice(request.headers.get('User-Agent') ?? ''));
   const response = json({ user: { username: row.username, name: row.name } });
   response.headers.append('Set-Cookie', cookie);
@@ -410,7 +398,7 @@ async function setup(request: Request, env: Env, key: CryptoKey) {
     env.DB.prepare(`DELETE FROM admin_sessions WHERE username = ?`).bind(username),
   ]);
   await log(env, username, existed ? 'Recuperó la cuenta con el código de instalación' : 'Creó la cuenta de administrador');
-  const { cookie } = await createSession(request, env, username, ipHash);
+  const { cookie } = await createSession(request, env, username, key);
   const response = json({ user: { username, name } }, 201);
   response.headers.append('Set-Cookie', cookie);
   return response;
@@ -671,12 +659,25 @@ async function putSettings(request: Request, env: Env, session: Session) {
   return json(next);
 }
 
-async function authedRoute(request: Request, url: URL, parts: string[], env: Env, session: Session) {
+async function authedRoute(request: Request, url: URL, parts: string[], env: Env, session: Session, key: CryptoKey) {
   const { method } = request;
   const [section, id, action] = parts; // después de /api/admin/
 
   if (section === 'news')
     return adminNews(request, env, id, action, session.user.username, (what, detail) => log(env, session.user.username, what, detail));
+
+  if (section === 'metrics')
+    return adminMetrics(request, url, env, id, action, {
+      who: session.user.name,
+      log: (what, detail) => log(env, session.user.username, what, detail),
+      usedByAdmin: async ip => {
+        const { results } = await env.DB.prepare(`SELECT ip_hash FROM admin_sessions WHERE last_seen > ?`)
+          .bind(Date.now() - SESSION_IDLE)
+          .all<{ ip_hash: string }>();
+        const hash = await groupHash(key, ip);
+        return results.some(r => r.ip_hash === hash);
+      },
+    });
 
   if (method === 'GET') {
     if (section === 'content' && !id) return json({ content: await loadContent(env) });
@@ -776,5 +777,5 @@ async function adminRoute(request: Request, env: Env, key: CryptoKey) {
     if (readCookie(request)) response.headers.append('Set-Cookie', cookieHeader(request, '', 0));
     return response;
   }
-  return authedRoute(request, url, parts, env, session);
+  return authedRoute(request, url, parts, env, session, key);
 }

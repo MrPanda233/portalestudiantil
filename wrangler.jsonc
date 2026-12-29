@@ -23,6 +23,7 @@
     { "name": "LIMITE_LECTURA", "namespace_id": "2601", "simple": { "limit": 120, "period": 10 } },
     { "name": "LIMITE_ESCRITURA", "namespace_id": "2602", "simple": { "limit": 40, "period": 60 } },
     { "name": "LIMITE_FOTOS", "namespace_id": "2603", "simple": { "limit": 400, "period": 10 } },
+    { "name": "LIMITE_METRICAS", "namespace_id": "2604", "simple": { "limit": 120, "period": 60 } },
   ],
   "vars": {
     // Interruptor para cerrar los comentarios sin tocar el código: "false".

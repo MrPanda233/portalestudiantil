@@ -35,6 +35,7 @@ import { Emoji, EmojiText } from './Emoji';
 import { ReactionBar } from './Reactions';
 import { EASE_OUT, SectionHeading, useUi } from './ui';
 import { inUse } from '../lib/active';
+import { trackUse } from '../lib/metrics';
 import { fetchIn } from '../lib/net';
 
 // Con qué nombre comenta esta persona: el suyo si ya lo tiene, o el que le tocaría.
@@ -489,6 +490,7 @@ function Composer({
       setShowEmojis(false);
       startedAt.current = null;
       if (result.comment) onPosted(result.comment, result.me ?? null);
+      trackUse(parentId ? 'Respuesta publicada' : 'Comentario publicado');
       notify(
         parentId ? 'Respuesta publicada' : 'Comentario publicado',
         result.comment ? nickName(result.comment.nick, result.comment.seq) : name,
@@ -519,6 +521,7 @@ function Composer({
             onClick={() => setShowNicks(v => !v)}
             aria-expanded={showNicks}
             aria-label={`${name}. Cambiar`}
+            data-m="Cambiar nombre"
             className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-xl bg-blue-50 px-3 text-sm font-bold text-brand-800 transition-colors hover:bg-blue-100"
           >
             <Emoji char={emoji} className="h-6 w-6" />

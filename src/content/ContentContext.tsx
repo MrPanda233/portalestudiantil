@@ -22,7 +22,7 @@ import {
 import { COLOR_CLASSES, DEFAULT_COLOR } from '../lib/colors';
 import { addDays } from '../lib/dates';
 import { CONTENT_CHANNEL, onContentVersion } from '../lib/live';
-import { fetchIn } from '../lib/net';
+import { fetchIn, onBlocked } from '../lib/net';
 
 export const STORAGE_KEY = 'contenido-v1';
 
@@ -186,6 +186,18 @@ export function ContentProvider({ children, override }: { children: ReactNode; o
     };
   }, [override]);
 
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => (override ? undefined : onBlocked(() => setBlocked(true))), [override]);
+
   const value = useMemo(() => buildApi(override ?? content), [override, content]);
+  if (blocked)
+    return (
+      <div role="alert" className="flex min-h-screen items-center justify-center bg-canvas px-4 text-center">
+        <div>
+          <p className="text-lg font-bold text-ink">Acceso bloqueado</p>
+          <p className="mt-1 text-sm text-slate-600">Desde esta conexión no se puede usar el portal.</p>
+        </div>
+      </div>
+    );
   return <ContentContext.Provider value={value}>{children}</ContentContext.Provider>;
 }

@@ -15,6 +15,7 @@ export interface Env {
   LIMITE_LECTURA?: RateLimit;
   LIMITE_ESCRITURA?: RateLimit;
   LIMITE_FOTOS?: RateLimit;
+  LIMITE_METRICAS?: RateLimit;
 }
 
 export const MINUTE = 60_000;
@@ -89,7 +90,7 @@ export async function signingKey(env: Env) {
 
 export const ipOf = (request: Request) => request.headers.get('CF-Connecting-IP') ?? 'local';
 
-// IP cifrada: sirve para limitar intentos sin guardar la IP real.
+// IP cifrada: sirve para limitar intentos sin guardar la IP real junto a un comentario o una sesión.
 export const ipHashOf = async (request: Request, key: CryptoKey) => (await sign(key, `ip|${ipOf(request)}`)).slice(0, 32);
 
 // Ajustes que el administrador cambia desde el panel

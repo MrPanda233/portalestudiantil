@@ -103,6 +103,7 @@ function MissingNotice({ items }: { items: { career: string; code: string; name:
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
+        data-m="Asignaturas sin fechas"
         className="flex min-h-11 w-full items-center gap-2 px-4 py-2.5 text-left"
       >
         <CalendarX2 className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />

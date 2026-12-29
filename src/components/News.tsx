@@ -179,6 +179,7 @@ function PhotoGrid({ photos }: { photos: BubblePhoto[] }) {
             type="button"
             onClick={() => setOpen(i)}
             aria-label={`Ver en grande: ${photo.alt}`}
+            data-m="Ver foto en grande"
             className={`group relative block overflow-hidden bg-slate-100 ${photos.length === 3 && i === 0 ? 'row-span-2' : ''}`}
             style={
               single

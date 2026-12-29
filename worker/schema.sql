@@ -1,5 +1,6 @@
 -- Base de datos de comentarios (Cloudflare D1: cronograma-comentarios).
--- `visitor` es una huella cifrada: nunca se guarda la IP.
+-- `visitor` es una huella cifrada: con los comentarios no se guarda la IP.
+-- Las métricas (worker/metrics.ts) sí guardan la IP de cada visita, 31 días, y solo se ven en el panel.
 
 -- Clave de firmas del servidor. La crea el Worker; nunca sale por la API.
 CREATE TABLE IF NOT EXISTS settings (
