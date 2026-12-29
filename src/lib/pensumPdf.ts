@@ -1,6 +1,16 @@
 // El PDF de "¿Qué puedo inscribir?": el pensum completo con lo aprobado en verde, lo que se piensa inscribir
 // y los asesores del lapso en curso. Se arma en el equipo del estudiante, no se envía nada.
-import { byCode, caracasToday, subjectAdvisor, type Career, type SiteContent, type Subject } from '../../shared/content';
+import {
+  byCode,
+  caracasToday,
+  planViewUrl,
+  subjectAdvisor,
+  workInPlan,
+  worksToPublish,
+  type Career,
+  type SiteContent,
+  type Subject,
+} from '../../shared/content';
 import { careerEntries, freeCodes } from '../../shared/enroll';
 import { formatDate } from './dates';
 import { Pdf, fitText, textWidth, wrapText } from './pdf';
@@ -300,6 +310,64 @@ export function pensumPdf(content: SiteContent, career: Career, { done, pick }: 
     if (load.some(([c, e]) => free.has(c) && e.subject.uc > 0))
       pdf.text('* No cuenta para el máximo de U.C.', NAME + 44, y + 19, { size: 11, color: SOFT });
     y += 44;
+  }
+
+  // De lo que va a inscribir, lo que ya puede ir haciendo. Lo mismo que sale en "Para adelantar".
+  const ready = load.filter(([, e]) => e.subject.inPlan);
+  const rest = load.filter(([, e]) => !e.subject.inPlan);
+  if (ready.length > 0) {
+    const small = { size: 11.5 };
+    const nameWidth = RIGHT - 100 - NAME;
+    const items = ready.map(([code, { subject: s }]) => {
+      const wait = worksToPublish(s);
+      return {
+        code,
+        plan: s.plan,
+        names: wrapText(nameText(s.name), nameWidth, { ...BODY, font: 'bold' }),
+        lines: [
+          { text: `${workInPlan(s)} ya está en el plan de curso.`, color: LOOK.done.ink },
+          ...(wait.count > 0
+            ? [{ text: `${wait.text}: ${wait.count > 1 ? 'los publican' : 'lo publican'} según el cronograma.`, color: SOFT }]
+            : []),
+          ...(s.note ? wrapText(s.note, RIGHT - NAME, small).map(text => ({ text, color: SOFT })) : []),
+        ],
+      };
+    });
+    const tallOf = (item: (typeof items)[number]) => 14 + item.names.length * LINE + item.lines.length * 15;
+    room(Math.min(BOTTOM - 60, 44 + items.reduce((sum, item) => sum + tallOf(item), 0)));
+    heading('Para adelantar', 'De lo que vas a inscribir. Se entrega igual en la fecha del cronograma.');
+    for (const item of items) {
+      room(Math.min(tallOf(item), BOTTOM - 60));
+      mark('pick', M + 14, y + 13.7);
+      pdf.text(item.code, CODE, y + 18, { ...BODY, font: 'bold' });
+      item.names.forEach((words, l) => pdf.text(words, NAME, y + 18 + l * LINE, { ...BODY, font: 'bold' }));
+      if (item.plan) {
+        const words = 'Plan de curso';
+        const w = textWidth(words, small);
+        pdf.text(words, RIGHT, y + 18, { ...small, color: LINK, align: 'right' });
+        pdf.link(planViewUrl(item.plan), RIGHT - w - 4, y + 4, w + 8, 20);
+      }
+      y += 5 + item.names.length * LINE;
+      for (const { text, color } of item.lines) {
+        room(15);
+        pdf.text(text, NAME, y + 14, { ...small, color });
+        y += 15;
+      }
+      y += 9;
+      pdf.line([[M, y], [RIGHT, y]], RULE, 0.6); // prettier-ignore
+    }
+    if (rest.length > 0) {
+      const list = rest.map(([c, e]) => `${c}\u00a0${nameText(e.subject.name)}`).join(', ');
+      const words = wrapText(`${rest.length > 1 ? 'Estas esperan' : 'Esta espera'} por el cronograma: ${list}.`, FULL, small);
+      room(8 + words.length * 15);
+      words.forEach((line, l) => pdf.text(line, M, y + 19 + l * 15, { ...small, color: SOFT }));
+      y += 8 + words.length * 15;
+    }
+    y += 26;
+  } else if (load.length > 0) {
+    room(40);
+    pdf.text('De lo que vas a inscribir todavía no hay nada para adelantar.', M, y, { size: 12, color: SOFT });
+    y += 30;
   }
 
   // Todos los asesores de la carrera, cada uno con sus asignaturas.
