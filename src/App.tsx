@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { branchList, branchOf, currentItems, groupCareers, type Career } from '../shared/content';
 import { BackToTop } from './components/BackToTop';
+import { DrivePreview } from './components/DrivePreview';
 import { Carousel } from './components/Carousel';
 import { CareerMenu } from './components/CareerMenu';
 import { CareerView } from './components/CareerView';
@@ -512,6 +513,7 @@ export default function App() {
             </main>
 
             <BackToTop />
+            <DrivePreview />
 
             {/* PIE DE PÁGINA */}
             <footer className="mt-4 w-full bg-brand-950 text-blue-100/80">

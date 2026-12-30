@@ -89,9 +89,10 @@ function SubjectRow({ subject }: { subject: Subject }) {
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 ring-1 ring-inset ring-blue-200 transition-colors hover:bg-blue-50"
-            aria-label={`Ver plan de curso de ${subject.name}`}
+            aria-label={`Vista previa del plan de curso de ${subject.name}`}
+            data-title={`${subject.code} ${subject.name}`}
           >
-            <Eye className="h-4 w-4" aria-hidden="true" /> Ver
+            <Eye className="h-4 w-4" aria-hidden="true" /> Vista previa
           </a>
         </div>
       ) : (

@@ -21,8 +21,8 @@ export function PreviewDialog({
   detail?: string;
   label: string; // qué se lee en el centro
   paper?: Ref<HTMLDivElement>;
-  near: boolean;
-  onNear: (near: boolean) => void;
+  near?: boolean;
+  onNear?: (near: boolean) => void; // sin esto no sale el botón de acercar
   onClose: () => void;
   footer: ReactNode;
   children: ReactNode;
@@ -54,14 +54,16 @@ export function PreviewDialog({
           <h2 id="vista-previa" className="line-clamp-2 min-w-0 flex-1 text-base font-bold leading-snug [overflow-wrap:anywhere]">
             {title} {detail && <span className="ml-1 text-sm font-normal tabular-nums text-slate-600">{detail}</span>}
           </h2>
-          <button
-            type="button"
-            onClick={() => onNear(!near)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 hover:bg-blue-50 lg:hidden"
-          >
-            {near ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
-            {near ? 'Alejar' : 'Acercar'}
-          </button>
+          {onNear && (
+            <button
+              type="button"
+              onClick={() => onNear(!near)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 hover:bg-blue-50 lg:hidden"
+            >
+              {near ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
+              {near ? 'Alejar' : 'Acercar'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => ref.current?.close()}
@@ -90,15 +92,12 @@ export function PreviewDialog({
   );
 }
 
+export const downloadClass =
+  'inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white transition-colors hover:bg-brand-800 disabled:opacity-50';
+
 export function DownloadButton({ saved, disabled, onClick }: { saved: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      data-m="Descargar desde la vista previa"
-      className="inline-flex min-h-13 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white transition-colors hover:bg-brand-800 disabled:opacity-50"
-    >
+    <button type="button" onClick={onClick} disabled={disabled} data-m="Descargar desde la vista previa" className={downloadClass}>
       {saved ? <Check className="h-4 w-4" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
       <span aria-live="polite">{saved ? 'Descargado' : 'Descargar'}</span>
     </button>
