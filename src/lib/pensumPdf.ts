@@ -1,5 +1,6 @@
 // El PDF de "¿Qué puedo inscribir?": el pensum completo con lo aprobado en verde y lo que se piensa inscribir,
 // con el asesor de cada una. Se arma en el equipo del estudiante, no se envía nada.
+import { saveFile } from './saveFile';
 import {
   byCode,
   caracasToday,
@@ -649,13 +650,5 @@ function buildPensum(content: SiteContent, career: Career, { done, pick }: Progr
 }
 
 export function savePensum(pdf: Pdf, career: Career) {
-  const url = URL.createObjectURL(new Blob([pdf.toBytes()], { type: 'application/pdf' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `pensum-${career.id}-${caracasToday()}.pdf`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  // Algunos teléfonos tardan en leer el archivo: se suelta después.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  saveFile(new Blob([pdf.toBytes()], { type: 'application/pdf' }), `pensum-${career.id}-${caracasToday()}.pdf`);
 }

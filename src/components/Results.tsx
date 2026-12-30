@@ -1,11 +1,12 @@
 // "Consulta de notas": dónde se consultan y las listas que entregan los profesores. Se edita en el panel.
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { ChevronDown, ExternalLink, FileText, Files, Image, ScrollText } from 'lucide-react';
-import { RESULTS_NOTE, lapsoOf, resultFileUrl, type ResultFile, type ResultsSettings, type Subject } from '../../shared/content';
+import { ChevronDown, Eye, FileText, Files, Image, ScrollText } from 'lucide-react';
+import { RESULTS_NOTE, lapsoOf, type ResultFile, type ResultsSettings, type Subject } from '../../shared/content';
 import { useContent } from '../content/ContentContext';
 import { fileSize } from '../lib/fileSize';
 import { LinkCards } from './Blogs';
+import { FilePreview } from './FilePreview';
 import { fold, NoMatches, SearchField } from './FilterBar';
 import { EASE_OUT, SectionHeading, SubjectTag } from './ui';
 
@@ -19,38 +20,41 @@ const shortDate = (key: string) =>
   );
 
 function FileList({ files, subjects }: { files: ResultFile[]; subjects: Map<string, Subject> }) {
+  const [shown, setShown] = useState<ResultFile | null>(null);
   return (
-    <ul className="divide-y divide-slate-100">
-      {files.map(f => {
-        const Icon = f.kind === 'pdf' ? FileText : Image;
-        const subject = subjects.get(f.code ?? '');
-        return (
-          <li key={f.file}>
-            <a
-              href={resultFileUrl(f.file)}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-m="Lista de notas"
-              className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-blue-50/60"
-            >
-              <Icon className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold leading-snug text-ink [overflow-wrap:anywhere] group-hover:text-brand-800">{f.title}</span>
-                {subject && fold(subject.name) !== fold(f.title) && <span className="block text-sm text-slate-600">{subject.name}</span>}
-                <span className="block text-xs tabular-nums text-slate-600">
-                  {shortDate(f.date)} · {f.kind === 'pdf' ? 'PDF' : 'Imagen'}, {fileSize(f.bytes)}
+    <>
+      <ul className="divide-y divide-slate-100">
+        {files.map(f => {
+          const Icon = f.kind === 'pdf' ? FileText : Image;
+          const subject = subjects.get(f.code ?? '');
+          return (
+            <li key={f.file}>
+              <button
+                type="button"
+                onClick={() => setShown(f)}
+                aria-haspopup="dialog"
+                data-m="Lista de notas"
+                className="group flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-blue-50/60"
+              >
+                <Icon className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold leading-snug text-ink [overflow-wrap:anywhere] group-hover:text-brand-800">
+                    {f.title}
+                  </span>
+                  {subject && fold(subject.name) !== fold(f.title) && <span className="block text-sm text-slate-600">{subject.name}</span>}
+                  <span className="block text-xs tabular-nums text-slate-600">
+                    {shortDate(f.date)} · {f.kind === 'pdf' ? 'PDF' : 'Imagen'}, {fileSize(f.bytes)}
+                  </span>
                 </span>
-              </span>
-              {f.code && <SubjectTag code={f.code} advisor={subject?.advisor} />}
-              <ExternalLink
-                className="h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700"
-                aria-label="Abre en otra pestaña"
-              />
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+                {f.code && <SubjectTag code={f.code} advisor={subject?.advisor} />}
+                <Eye className="h-5 w-5 shrink-0 text-slate-400 transition-colors group-hover:text-brand-700" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {shown && <FilePreview key={shown.file} file={shown} onClose={() => setShown(null)} />}
+    </>
   );
 }
 
