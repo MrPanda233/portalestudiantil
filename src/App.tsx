@@ -10,7 +10,6 @@ import {
   ChevronDown,
   CircleHelp,
   Clock,
-  Ellipsis,
   GraduationCap,
   Info,
   ClipboardCheck,
@@ -20,10 +19,12 @@ import {
   Menu,
   MessagesSquare,
   NotebookPen,
+  ScrollText,
   Users,
   type LucideIcon,
 } from 'lucide-react';
 import { branchList, branchOf, currentItems, groupCareers, type Career } from '../shared/content';
+import { BackToTop } from './components/BackToTop';
 import { Carousel } from './components/Carousel';
 import { CareerMenu } from './components/CareerMenu';
 import { CareerView } from './components/CareerView';
@@ -37,6 +38,7 @@ import { LinksView } from './components/LinksView';
 import { TabMenu } from './components/TabMenu';
 import { News, useNews } from './components/News';
 import { Recover } from './components/Recover';
+import { Results, hasResults } from './components/Results';
 import { ScheduleView } from './components/Schedule';
 import { Strip } from './components/Strip';
 import { CopyButton, EASE_OUT, UiContext } from './components/ui';
@@ -45,12 +47,13 @@ import { getCaracasDateKey } from './lib/dates';
 import { trackSection } from './lib/metrics';
 import { loadMotionFeatures } from './lib/motionFeatures';
 
-type FixedTab = 'cronograma' | 'inscribir' | 'adelantar' | 'nota' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
+type FixedTab =
+  'cronograma' | 'inscribir' | 'adelantar' | 'nota' | 'notas' | 'novedades' | 'asesores' | 'ayuda' | 'enlaces' | 'comentarios';
 // Una carrera se abre como #carrera-281.
 type Tab = FixedTab | `carrera-${string}`;
 
-// En la barra de computadora, las secciones con `group` van dentro de ese menú. Una sección nueva entra en uno de los dos.
-type TabGroup = 'semestre' | 'mas';
+// En la barra de computadora, las secciones con `group` van dentro de "Mi semestre".
+type TabGroup = 'semestre';
 
 const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: string; Icon: LucideIcon; group?: TabGroup }[] = [
   { id: 'cronograma', label: 'Cronograma general', short: 'Cronograma', toast: 'Cronograma general', Icon: CalendarDays },
@@ -65,11 +68,12 @@ const TABS: { id: FixedTab; label: string; bar?: string; short: string; toast: s
   },
   { id: 'adelantar', label: 'Para adelantar', short: 'Adelantar', toast: 'Para adelantar', Icon: NotebookPen, group: 'semestre' },
   { id: 'nota', label: 'Nota final', short: 'Nota final', toast: 'Nota final', Icon: ClipboardCheck, group: 'semestre' },
+  { id: 'notas', label: 'Consulta de notas', bar: 'Notas', short: 'Notas', toast: 'Consulta de notas', Icon: ScrollText },
   { id: 'novedades', label: 'Novedades', short: 'Novedades', toast: 'Novedades', Icon: Megaphone },
   { id: 'asesores', label: 'Asesores', short: 'Asesores', toast: 'Directorio de asesores', Icon: Users },
-  { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp, group: 'mas' },
-  { id: 'enlaces', label: 'Enlaces', short: 'Enlaces', toast: 'Enlaces oficiales', Icon: BookOpen, group: 'mas' },
-  { id: 'comentarios', label: 'Comentarios', short: 'Comentarios', toast: 'Comentarios', Icon: MessagesSquare, group: 'mas' },
+  { id: 'ayuda', label: 'Ayuda', short: 'Ayuda', toast: 'Ayuda y preguntas', Icon: CircleHelp },
+  { id: 'enlaces', label: 'Enlaces', short: 'Enlaces', toast: 'Enlaces oficiales', Icon: BookOpen },
+  { id: 'comentarios', label: 'Comentarios', short: 'Comentarios', toast: 'Comentarios', Icon: MessagesSquare },
 ];
 
 const tabFromHash = (): Tab => {
@@ -184,8 +188,14 @@ export default function App() {
     const nav = navRef.current;
     if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop });
   };
-  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada; las otras dos, si no se ocultaron en el panel.
-  const hiddenTabs: Partial<Record<Tab, boolean>> = { inscribir: content.enroll?.hidden, nota: content.grades?.hidden };
+  // "Para adelantar" sale en la barra solo si hay alguna asignatura marcada y la consulta de notas si tiene algo;
+  // las otras, si no se ocultaron en el panel.
+  const results = content.results;
+  const hiddenTabs: Partial<Record<Tab, boolean>> = {
+    inscribir: content.enroll?.hidden,
+    nota: content.grades?.hidden,
+    notas: !hasResults(results),
+  };
   const infoTabs = TABS.slice(1).filter(t => (t.id === 'adelantar' ? hasAhead(careers) : !hiddenTabs[t.id]));
   const selectTab = (tab: (typeof TABS)[number]) => goTo(tab.id, 'Pestaña seleccionada', tab.toast);
   const selectCareer = (career: Career) => goTo(`carrera-${career.id}`, 'Carrera seleccionada', `${career.name} (${career.id})`);
@@ -378,7 +388,6 @@ export default function App() {
                 <CareerMenu content={content} activeId={openCareer?.id ?? null} onSelect={selectCareer} underline={underline} />
                 {renderGroup('semestre', 'Mi semestre', Backpack)}
                 {infoTabs.filter(t => !t.group).map(renderTab)}
-                {renderGroup('mas', 'Más', Ellipsis)}
               </div>
             </nav>
 
@@ -489,6 +498,7 @@ export default function App() {
                     {shownTab === 'inscribir' && <Enroll />}
                     {shownTab === 'adelantar' && <Ahead today={today} />}
                     {shownTab === 'nota' && <Grade />}
+                    {shownTab === 'notas' && <Results />}
                     {shownTab === 'novedades' && <News news={news} today={today} />}
                     {shownTab === 'asesores' && <Directory />}
                     <Suspense fallback={<p className="py-10 text-center text-sm text-slate-600">Cargando</p>}>
@@ -501,9 +511,11 @@ export default function App() {
               </AnimatePresence>
             </main>
 
+            <BackToTop />
+
             {/* PIE DE PÁGINA */}
             <footer className="mt-4 w-full bg-brand-950 text-blue-100/80">
-              <div className="mx-auto max-w-6xl px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-8 sm:px-6">
+              <div className="mx-auto max-w-6xl px-4 pb-[max(5rem,env(safe-area-inset-bottom))] pt-8 md:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
                 <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
                   <div className="max-w-xl space-y-2 text-sm leading-relaxed">
                     <p className="text-base font-bold text-white">

@@ -111,6 +111,21 @@ CREATE TABLE IF NOT EXISTS site_media (
   created_at INTEGER NOT NULL
 );
 
+-- Listas de notas en PDF o foto, partidas en trozos porque una fila de D1 no pasa de 2 MB.
+CREATE TABLE IF NOT EXISTS site_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mime TEXT,
+  bytes INTEGER NOT NULL,
+  parts INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS site_file_parts (
+  file_id INTEGER NOT NULL,
+  n INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (file_id, n)
+) WITHOUT ROWID;
+
 -- Reacciones de las novedades: una por persona y aviso.
 CREATE TABLE IF NOT EXISTS news_reactions (
   post_id INTEGER NOT NULL,

@@ -11,7 +11,6 @@ import {
   Copy,
   ExternalLink,
   Eye,
-  FileDown,
   ListChecks,
   Lock,
   NotebookPen,
@@ -27,7 +26,6 @@ import type { Pdf } from '../lib/pdf';
 import type { Sheet } from '../lib/pensumPdf';
 import { Dropdown } from './Dropdown';
 import type { PdfPreview } from './PdfPreview';
-import { SheetPicker } from './SheetPicker';
 import { EASE_OUT, SectionHeading, SubjectTag, useUi } from './ui';
 
 const EMPTY: Marks = { done: [], pick: [] };
@@ -40,8 +38,6 @@ const both = (codes: string[]) => (codes.length < 2 ? codes[0] : `${codes.slice(
 
 const quietButton =
   'inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-700 ring-1 ring-inset ring-blue-200 transition-colors hover:bg-blue-50 disabled:text-slate-500 disabled:ring-slate-200 disabled:hover:bg-transparent';
-
-const pdfButton = `${quietButton} min-h-13 flex-1 justify-center whitespace-nowrap sm:flex-none`;
 
 function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
@@ -227,11 +223,6 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
     setPreview({ View, make: at => pensumPdf(content, career, { done, pick }, at) });
     trackUse('Vista previa del pensum');
   };
-  const download = ({ pensumPdf, savePensum }: typeof import('../lib/pensumPdf')) => {
-    savePensum(pensumPdf(content, career, { done, pick }, sheet), career);
-    trackUse(`PDF del pensum ${sheet}`);
-    notify('PDF listo', 'Búscalo en tus descargas.');
-  };
 
   // De las que piensa inscribir, las que ya tienen el trabajo en el plan de curso.
   const ahead = [...entries.keys()].filter(c => pick.includes(c) && entries.get(c)!.subject.inPlan);
@@ -283,15 +274,15 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
           <p className="min-w-0 flex-1 basis-64 text-sm text-slate-600">
             Pensum completo con lo aprobado en verde y lo que piensas inscribir.
           </p>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <SheetPicker value={sheet} onChange={setSheet} className="w-full sm:w-auto" />
-            <button ref={previewButton} type="button" onClick={() => void withPdf(openPreview)} disabled={making} className={pdfButton}>
-              <Eye className="h-4 w-4" aria-hidden="true" /> Vista previa
-            </button>
-            <button type="button" onClick={() => void withPdf(download)} disabled={making} className={pdfButton}>
-              <FileDown className="h-4 w-4" aria-hidden="true" /> Descargar PDF
-            </button>
-          </div>
+          <button
+            ref={previewButton}
+            type="button"
+            onClick={() => void withPdf(openPreview)}
+            disabled={making}
+            className={`${quietButton} w-full justify-center whitespace-nowrap sm:w-auto sm:px-4`}
+          >
+            <Eye className="h-4 w-4" aria-hidden="true" /> Vista previa
+          </button>
         </div>
       </div>
 
@@ -605,6 +596,7 @@ function Planner({ career, marks, onMarks }: { career: Career; marks: Marks; onM
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 80, opacity: 0, transition: { duration: 0.15 } }}
               transition={{ duration: 0.24, ease: EASE_OUT }}
+              data-bottom-bar="phone"
               className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] font-sans shadow-[0_-8px_24px_-12px_rgba(15,34,58,0.3)] lg:hidden"
             >
               <button

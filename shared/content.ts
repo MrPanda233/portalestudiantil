@@ -103,7 +103,7 @@ export const DEFAULT_BRANCHES: Branch[] = [
 ];
 export const BRANCHES_MAX = 12;
 
-export const FEATURED_ICONS = ['laptop', 'book', 'globe', 'file', 'calendar', 'video'] as const;
+export const FEATURED_ICONS = ['laptop', 'book', 'globe', 'file', 'calendar', 'video', 'grades'] as const;
 export type FeaturedIcon = (typeof FEATURED_ICONS)[number];
 
 export const STRIP_ICONS = ['megaphone', 'bell', 'calendar', 'file', 'link', 'video'] as const;
@@ -112,6 +112,8 @@ export const STRIP_SPEEDS = ['slow', 'normal', 'fast'] as const;
 export type StripSpeed = (typeof STRIP_SPEEDS)[number];
 export const STRIP_MAX = 12;
 export const SLIDES_MAX = 8;
+export const RESULT_LINKS_MAX = 8;
+export const RESULT_FILES_MAX = 200;
 
 export interface Person {
   id: string;
@@ -196,6 +198,25 @@ export interface Featured {
   icon: FeaturedIcon;
 }
 
+// Una lista de notas subida desde el panel. `file` es su número en el servidor (worker/files.ts).
+export interface ResultFile {
+  file: number;
+  kind: 'pdf' | 'photo';
+  bytes: number;
+  title: string;
+  code?: string; // asignatura
+  date: string; // YYYY-MM-DD
+}
+
+// Sección "Consulta de notas": páginas donde se consultan y listas que entregan los profesores.
+export interface ResultsSettings {
+  hidden?: boolean;
+  intro?: string;
+  note?: string; // aviso sobre las listas
+  links: Featured[];
+  files: ResultFile[];
+}
+
 export interface Concept {
   id: string;
   short: string;
@@ -272,6 +293,7 @@ export interface SiteContent {
   enroll?: EnrollSettings;
   sameDates?: string[][]; // códigos que son la misma asignatura y comparten fechas; sin guardar, DEFAULT_SAME_DATES
   grades?: GradesSettings;
+  results?: ResultsSettings; // sin guardar, withResults la arma con el enlace que está en Enlaces
 }
 
 // Sección "Nota final". La tabla es fija (shared/grades.ts); aquí van sus textos.
@@ -337,6 +359,25 @@ export const currentItems = <T extends { until?: string }>(block: { items: T[]; 
   !block || block.hidden ? [] : block.items.filter(i => !i.until || i.until >= today);
 
 export const mediaUrl = (id: number) => `/api/media/${id}`;
+export const resultFileUrl = (id: number) => `/api/archivos/${id}`;
+
+export const RESULTS_NOTE = 'Las entregan los profesores a sus estudiantes. No son oficiales.';
+
+// Los contenidos guardados antes de existir la sección tienen la consulta de notas en Enlaces: pasa a la sección nueva.
+export function withResults(content: SiteContent): SiteContent {
+  if (content.results) return content;
+  const isResults = (item: LinkItem) => /^consultas? de notas?$/i.test(item.title.trim());
+  const found = content.linkGroups.flatMap(g => g.items.filter(isResults));
+  if (!found.length) return { ...content, results: { links: [], files: [] } };
+  return {
+    ...content,
+    linkGroups: content.linkGroups.map(g => ({ ...g, items: g.items.filter(item => !isResults(item)) })),
+    results: {
+      links: found.slice(0, RESULT_LINKS_MAX).map(item => ({ title: item.title, detail: item.host, url: item.url, icon: 'grades' })),
+      files: [],
+    },
+  };
+}
 
 // Semana ISO del año, como la usa la UNA ("Sem. 40").
 export const isoWeek = (date: string) => {
@@ -795,6 +836,35 @@ function featured(value: unknown, path: string): Featured {
   };
 }
 
+function resultFile(value: unknown, path: string): ResultFile {
+  const o = obj(value, path);
+  // `file` va primero: el servidor busca `"file":12,` en el contenido guardado.
+  const f: ResultFile = {
+    file: int(o.file, `${path} archivo`, 1, 1_000_000_000),
+    kind: oneOf(o.kind, `${path} tipo`, ['pdf', 'photo'] as const),
+    bytes: int(o.bytes, `${path} peso`, 1, 100_000_000),
+    title: text(o.title, `${path} título`, 120),
+    date: date(o.date, `${path} fecha`) as string,
+  };
+  if (o.code) f.code = pattern(o.code, `${path} código`, CODE, 'el código va sin espacios, por ejemplo 116', 8);
+  return f;
+}
+
+function results(value: unknown): ResultsSettings {
+  const o = obj(value, 'Consulta de notas');
+  const r: ResultsSettings = {
+    links: list(o.links, 'Consulta de notas, enlace', RESULT_LINKS_MAX, featured),
+    files: list(o.files, 'Consulta de notas, archivo', RESULT_FILES_MAX, resultFile),
+  };
+  if (o.hidden === true) r.hidden = true;
+  const intro = optText(o.intro, 'Consulta de notas, texto de entrada', 300, true);
+  if (intro) r.intro = intro;
+  const note = optText(o.note, 'Consulta de notas, aviso', 300, true);
+  if (note) r.note = note;
+  unique(r.files, f => String(f.file), 'Consulta de notas', 'El archivo');
+  return r;
+}
+
 function stripItem(value: unknown, path: string): StripItem {
   const o = obj(value, path);
   const item: StripItem = { text: text(o.text, `${path} texto`, 160), icon: oneOf(o.icon, `${path} icono`, STRIP_ICONS) };
@@ -932,6 +1002,9 @@ export function validateContent(value: unknown): SiteContent {
     const grades = gradesSettings(o.grades);
     if (Object.keys(grades).length) content.grades = grades;
   }
+
+  if (o.results !== undefined) content.results = results(o.results);
+  else Object.assign(content, withResults(content));
 
   const codes = Object.keys(colorsIn);
   if (codes.length > 300) bad('Colores', 'demasiados colores');

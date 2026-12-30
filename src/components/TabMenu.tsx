@@ -1,4 +1,4 @@
-// Grupo de secciones en la barra de computadora ("Mi semestre", "Más"). Si la sección abierta es del grupo,
+// Grupo de secciones en la barra de computadora ("Mi semestre"). Si la sección abierta es del grupo,
 // el botón lleva su nombre.
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';

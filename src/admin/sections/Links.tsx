@@ -1,17 +1,7 @@
 // Blogs de los asesores (salen en la sección Asesores) y grupos de la pestaña Enlaces.
 import { Plus } from 'lucide-react';
-import { FEATURED_ICONS, type FeaturedIcon } from '../../../shared/content';
-import { FEATURED_ICON } from '../../components/Blogs';
+import { CardList } from '../CardList';
 import { Button, DeleteButton, Empty, MoveButtons, Panel, SectionTitle, Select, Text, move, slugify, useDraft } from '../ui';
-
-const ICON_LABEL: Record<FeaturedIcon, string> = {
-  laptop: 'Computadora',
-  book: 'Libro',
-  globe: 'Mundo',
-  file: 'Documento',
-  calendar: 'Calendario',
-  video: 'Video',
-};
 
 export default function Links() {
   const { draft, update } = useDraft();
@@ -37,74 +27,7 @@ export default function Links() {
             </Button>
           }
         >
-          {draft.featured.length === 0 ? (
-            <Empty>No hay blogs.</Empty>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {draft.featured.map((f, i) => (
-                <li key={i} className="grid gap-3 py-3 sm:grid-cols-6 sm:items-end">
-                  <Text
-                    label="Título"
-                    className="sm:col-span-2"
-                    value={f.title}
-                    maxLength={80}
-                    onChange={v =>
-                      update(d => {
-                        d.featured[i].title = v;
-                      })
-                    }
-                  />
-                  <Text
-                    label="Detalle"
-                    className="sm:col-span-2"
-                    value={f.detail}
-                    maxLength={120}
-                    onChange={v =>
-                      update(d => {
-                        d.featured[i].detail = v;
-                      })
-                    }
-                  />
-                  <Select
-                    label="Icono"
-                    className="sm:col-span-2"
-                    value={f.icon}
-                    onChange={v =>
-                      update(d => {
-                        d.featured[i].icon = v as FeaturedIcon;
-                      })
-                    }
-                    options={FEATURED_ICONS.map(k => ({ value: k, label: ICON_LABEL[k], Icon: FEATURED_ICON[k] }))}
-                  />
-                  <Text
-                    label="Enlace"
-                    type="url"
-                    inputMode="url"
-                    className="sm:col-span-5"
-                    value={f.url}
-                    maxLength={500}
-                    placeholder="https://"
-                    onChange={v =>
-                      update(d => {
-                        d.featured[i].url = v.trim();
-                      })
-                    }
-                  />
-                  <div className="flex justify-end sm:col-span-1">
-                    <MoveButtons index={i} total={draft.featured.length} onMove={(a, b) => update(d => move(d.featured, a, b))} />
-                    <DeleteButton
-                      what={f.title || 'el blog'}
-                      onConfirm={() =>
-                        update(d => {
-                          d.featured.splice(i, 1);
-                        })
-                      }
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <CardList items={draft.featured} empty="No hay blogs." what="el blog" edit={recipe => update(d => recipe(d.featured))} />
         </Panel>
 
         {draft.linkGroups.map((g, gi) => (

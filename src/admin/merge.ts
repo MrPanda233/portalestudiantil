@@ -14,6 +14,7 @@ const SECTIONS: { key: keyof SiteContent; label: string; id?: (item: never) => s
   { key: 'branches', label: 'Ramas de carreras' },
   { key: 'enroll', label: 'Qué puedo inscribir' },
   { key: 'grades', label: 'Nota final' },
+  { key: 'results', label: 'Consulta de notas' },
   { key: 'sameDates', label: 'Asignaturas con las mismas fechas' },
   { key: 'advisors', label: 'Asesores', id: (p: { id: string }) => p.id },
   { key: 'central', label: 'Correctores', id: (p: { id: string }) => p.id },

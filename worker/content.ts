@@ -1,6 +1,6 @@
 // Contenido del sitio guardado en D1. La web lo lee en /api/content; el panel lo cambia en /api/admin/content.
 import { DEFAULT_CONTENT } from '../shared/default-content';
-import { validateContent, type SiteContent } from '../shared/content';
+import { validateContent, withResults, type SiteContent } from '../shared/content';
 import { json, jsonText, type Env } from './http';
 import { forgetFirstNewsPage } from './news';
 
@@ -15,6 +15,7 @@ const SECTION_NAMES: Partial<Record<keyof SiteContent, string>> = {
   branches: 'ramas de carreras',
   enroll: 'qué puedo inscribir',
   grades: 'nota final',
+  results: 'consulta de notas',
   sameDates: 'asignaturas con las mismas fechas',
   advisors: 'asesores',
   central: 'correctores',
@@ -31,7 +32,7 @@ const SECTION_NAMES: Partial<Record<keyof SiteContent, string>> = {
 export async function loadContent(env: Env): Promise<SiteContent> {
   try {
     const row = await env.DB.prepare(`SELECT data FROM content WHERE id = 1`).first<{ data: string }>();
-    return row ? (JSON.parse(row.data) as SiteContent) : DEFAULT_CONTENT;
+    return row ? withResults(JSON.parse(row.data) as SiteContent) : DEFAULT_CONTENT;
   } catch (error) {
     // Si la tabla aún no existe (antes del primer ingreso al panel), se usa el contenido inicial.
     if (String(error).includes('no such table')) return DEFAULT_CONTENT;

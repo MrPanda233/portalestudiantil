@@ -27,10 +27,11 @@ import {
 } from '../shared/admin';
 import { waitUntil } from 'cloudflare:workers';
 import { DEFAULT_CONTENT } from '../shared/default-content';
-import { ContentError, validateContent, type SiteContent } from '../shared/content';
+import { ContentError, validateContent, withResults, type SiteContent } from '../shared/content';
 import { createChallenge, readToken, sameText, sign } from './captcha';
 import { loadContent, saveContent } from './content';
 import { describeDevice } from './device';
+import { addPart, serveFile, startFile } from './files';
 import { uploadMedia } from './media';
 import { adminMetrics, recordAttack, whereFrom } from './metrics';
 import { adminNews } from './news';
@@ -285,7 +286,7 @@ async function readMe(request: Request, env: Env, withContent: boolean): Promise
   const me: AdminMe = { user: session?.user ?? null, hasAdmin: admins.results.length > 0, setupReady: setupReady(env) };
   if (session && contentRows) {
     const row = contentRows.results[0] as { data: string } | undefined;
-    me.content = row ? (JSON.parse(row.data) as SiteContent) : DEFAULT_CONTENT;
+    me.content = row ? withResults(JSON.parse(row.data) as SiteContent) : DEFAULT_CONTENT;
   }
   return me;
 }
@@ -813,6 +814,7 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
       const row = await env.DB.prepare(`SELECT data FROM content_history WHERE version = ?`).bind(Number(id)).first<{ data: string }>();
       return row ? json({ content: JSON.parse(row.data) }) : fail('No encontrada.', 404);
     }
+    if (section === 'files' && id && !action) return serveFile(id, env, true);
     if (section === 'comments' && !id) return json(await listComments(url, env));
     if (section === 'settings') return json(await readSettings(env));
     if (section === 'activity') return json({ activity: await activity(env) });
@@ -823,6 +825,8 @@ async function authedRoute(request: Request, url: URL, parts: string[], env: Env
 
   if (method === 'POST' && section === 'accounts' && id && action) return manageAccount(env, session, id, action);
   if (method === 'POST' && section === 'media' && !id) return uploadMedia(request, env);
+  if (method === 'POST' && section === 'files' && !id) return startFile(request, env);
+  if (method === 'POST' && section === 'files' && id && action) return addPart(request, id, action, env);
   if (method === 'PUT' && section === 'content' && !id) return putContent(request, env, session);
   if (method === 'PUT' && section === 'settings') return putSettings(request, env, session);
   if (method === 'POST' && section === 'history' && id && action === 'restore') return restoreVersion(Number(id), env, session);

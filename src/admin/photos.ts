@@ -6,7 +6,11 @@ import { ApiError } from './api';
 const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
   new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, quality));
 
-export async function compressPhoto(file: File): Promise<{ blob: Blob; w: number; h: number }> {
+export async function compressPhoto(
+  file: File,
+  side = NEWS_IMAGE_SIDE,
+  maxBytes = NEWS_IMAGE_BYTES,
+): Promise<{ blob: Blob; w: number; h: number }> {
   if (!file.type.startsWith('image/')) throw new Error(`"${file.name}" no es una foto.`);
   let bitmap: ImageBitmap;
   try {
@@ -14,7 +18,7 @@ export async function compressPhoto(file: File): Promise<{ blob: Blob; w: number
   } catch {
     throw new Error(`No se pudo abrir "${file.name}". Prueba con una foto JPG o PNG.`);
   }
-  const scale = Math.min(1, NEWS_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement('canvas');
@@ -31,7 +35,7 @@ export async function compressPhoto(file: File): Promise<{ blob: Blob; w: number
     let blob = await toBlob(canvas, 'image/webp', quality);
     // Safari viejo no sabe crear WebP: usa JPEG.
     if (!blob || blob.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg', quality);
-    if (blob && blob.size <= NEWS_IMAGE_BYTES) return { blob, w, h };
+    if (blob && blob.size <= maxBytes) return { blob, w, h };
   }
   throw new Error(`"${file.name}" sigue pesando demasiado aun comprimida.`);
 }

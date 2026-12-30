@@ -22,6 +22,7 @@ import {
   Menu,
   MessagesSquare,
   Save,
+  ScrollText,
   Settings2,
   ShieldCheck,
   Undo2,
@@ -35,6 +36,7 @@ import { ApiError, api, readAnswer } from './api';
 import { Captcha, type CaptchaValue } from './Captcha';
 import { Clock } from './Greeting';
 import { EXPIRED_ELSEWHERE, SessionGuard } from './SessionGuard';
+import { BackToTop } from '../components/BackToTop';
 import { Drawer, DrawerGroup, DrawerItem } from '../components/Drawer';
 import { Button, DraftContext, Text, type DraftApi } from './ui';
 import { mergeContent } from './merge';
@@ -48,6 +50,7 @@ const People = lazyPage(() => import('./sections/People'));
 const Links = lazyPage(() => import('./sections/Links'));
 const Enroll = lazyPage(() => import('./sections/Enroll'));
 const Grades = lazyPage(() => import('./sections/Grades'));
+const Results = lazyPage(() => import('./sections/Results'));
 const Front = lazyPage(() => import('./sections/Front'));
 const HelpEditor = lazyPage(() => import('./sections/HelpEditor'));
 const News = lazyPage(() => import('./sections/News'));
@@ -66,6 +69,7 @@ export type SectionId =
   | 'portada'
   | 'inscribir'
   | 'nota'
+  | 'notas'
   | 'ayuda'
   | 'novedades'
   | 'comentarios'
@@ -83,6 +87,7 @@ const SECTIONS: { id: SectionId; label: string; Icon: LucideIcon; group: '' | 'C
   { id: 'cronograma', label: 'Cronograma', Icon: CalendarDays, group: 'Contenido' },
   { id: 'inscribir', label: 'Qué puedo inscribir', Icon: ListChecks, group: 'Contenido' },
   { id: 'nota', label: 'Nota final', Icon: ClipboardCheck, group: 'Contenido' },
+  { id: 'notas', label: 'Consulta de notas', Icon: ScrollText, group: 'Contenido' },
   { id: 'asesores', label: 'Asesores', Icon: Users, group: 'Contenido' },
   { id: 'enlaces', label: 'Enlaces', Icon: Link2, group: 'Contenido' },
   { id: 'portada', label: 'Cinta y carrusel', Icon: GalleryHorizontalEnd, group: 'Contenido' },
@@ -708,6 +713,7 @@ function Dashboard({
                       {section === 'enlaces' && <Links />}
                       {section === 'inscribir' && <Enroll />}
                       {section === 'nota' && <Grades />}
+                      {section === 'notas' && <Results />}
                       {section === 'portada' && <Front />}
                       {section === 'ayuda' && <HelpEditor />}
                       {section === 'novedades' && <News onError={handleError} />}
@@ -724,6 +730,8 @@ function Dashboard({
             </main>
           </div>
 
+          <BackToTop />
+
           {/* Barra de guardado: aparece solo con cambios pendientes */}
           <AnimatePresence>
             {(dirty || saveError) && (
@@ -733,6 +741,7 @@ function Dashboard({
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: '100%', opacity: 0 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+                data-bottom-bar="panel"
                 className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-16px_rgba(15,34,58,0.35)] backdrop-blur"
               >
                 <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">

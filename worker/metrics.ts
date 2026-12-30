@@ -189,6 +189,7 @@ function routeOf(pathname: string) {
   if (pathname === '/admin') return 'Entrada al panel';
   if (pathname === '/api/content') return 'Contenido del sitio';
   if (/^\/api\/(news\/)?media\//.test(pathname)) return 'Fotos';
+  if (pathname.startsWith('/api/archivos/')) return 'Listas de notas';
   if (pathname === '/api/news' || pathname.startsWith('/api/news/')) return 'Novedades';
   if (pathname === '/api/comments' || pathname.startsWith('/api/comments/')) return 'Comentarios';
   return 'Dirección que no existe';

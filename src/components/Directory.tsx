@@ -191,7 +191,7 @@ export function Directory() {
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
               <Building2 className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 grow basis-48">
               <p className="text-sm font-bold text-ink">{sedeTitle}</p>
               {sedePlace && <p className="text-xs text-slate-600">{sedePlace}. Contacto institucional.</p>}
             </div>

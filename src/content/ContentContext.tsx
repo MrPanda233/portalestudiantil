@@ -11,6 +11,7 @@ import {
   activeSubjects,
   lapsoList,
   withAutoLapso,
+  withResults,
   lapsoOf,
   shareDates,
   type LapsoRange,
@@ -55,7 +56,7 @@ export interface ContentApi {
 }
 
 export function buildApi(saved: SiteContent): ContentApi {
-  const content = withAutoLapso(saved);
+  const content = withResults(withAutoLapso(saved));
   const tspDays = Math.ceil(content.lapso.tspHours / 24);
   // Las entregas ocultas no salen en el sitio, pero cuentan como fechas cargadas.
   // Con las fechas compartidas entre carreras que tienen la misma asignatura.
